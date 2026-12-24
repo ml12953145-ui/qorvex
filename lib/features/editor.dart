@@ -16,24 +16,24 @@ class Editor extends StatefulWidget {
 }
 
 class _EditorState extends State<Editor> {
-  Element? selected;
+  DesignElement? selected;
 
   void change(VoidCallback f) {
     setState(f);
     widget.store.touch(widget.project);
   }
 
-  void add(Element e) => change(() {
+  void add(DesignElement e) => change(() {
         widget.project.elements.add(e);
         selected = e;
       });
 
   Future<void> addText() async {
     final t = await askName(context, '', 'النص');
-    if (t != null) add(Element('text', text: t));
+    if (t != null) add(DesignElement('text', text: t));
   }
 
-  Widget draw(Element e, double w) {
+  Widget draw(DesignElement e, double w) {
     final color = palette[e.color % palette.length];
     if (e.type == 'text') {
       return Text(e.text, style: TextStyle(color: color, fontSize: e.size * w / 4));
@@ -132,11 +132,11 @@ class _EditorState extends State<Editor> {
                 icon: const Icon(Icons.text_fields),
                 label: const Text('نص')),
             TextButton.icon(
-                onPressed: () => add(Element('box')),
+                onPressed: () => add(DesignElement('box')),
                 icon: const Icon(Icons.square_rounded),
                 label: const Text('مربع')),
             TextButton.icon(
-                onPressed: () => add(Element('circle')),
+                onPressed: () => add(DesignElement('circle')),
                 icon: const Icon(Icons.circle),
                 label: const Text('دائرة')),
           ]),

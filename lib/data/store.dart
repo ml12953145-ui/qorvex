@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class Element {
-  Element(this.type,
+class DesignElement {
+  DesignElement(this.type,
       {this.x = 0.3, this.y = 0.4, this.size = 0.4, this.color = 0, this.text = ''});
   final String type; // text, box, circle
   double x, y, size; // fractions of the canvas
@@ -14,7 +14,7 @@ class Element {
         'type': type, 'x': x, 'y': y, 'size': size, 'color': color, 'text': text,
       };
 
-  static Element fromJson(Map<String, dynamic> j) => Element(j['type'],
+  static DesignElement fromJson(Map<String, dynamic> j) => DesignElement(j['type'],
       x: (j['x'] as num).toDouble(),
       y: (j['y'] as num).toDouble(),
       size: (j['size'] as num).toDouble(),
@@ -23,12 +23,12 @@ class Element {
 }
 
 class Project {
-  Project(this.id, this.name, this.updatedAt, [List<Element>? elements])
+  Project(this.id, this.name, this.updatedAt, [List<DesignElement>? elements])
       : elements = elements ?? [];
   final String id;
   String name;
   DateTime updatedAt;
-  final List<Element> elements;
+  final List<DesignElement> elements;
 
   Map<String, dynamic> toJson() => {
         'v': 2,
@@ -42,7 +42,7 @@ class Project {
       j['id'],
       j['name'],
       DateTime.parse(j['updatedAt']),
-      [for (final e in j['elements'] ?? []) Element.fromJson(e)]);
+      [for (final e in j['elements'] ?? []) DesignElement.fromJson(e)]);
 }
 
 class Store extends ChangeNotifier {

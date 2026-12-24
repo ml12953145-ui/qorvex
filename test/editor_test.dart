@@ -7,7 +7,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final a = Store();
     await a.create('t');
-    a.projects.single.elements.add(Element('circle', x: 0.5));
+    a.projects.single.elements.add(DesignElement('circle', x: 0.5));
     await a.touch(a.projects.single);
     final b = Store();
     await b.load();
