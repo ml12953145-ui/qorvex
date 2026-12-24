@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../data/store.dart';
+import 'editor.dart';
 
-Future<String?> askName(BuildContext context, [String initial = '']) {
+Future<String?> askName(BuildContext context,
+    [String initial = '', String title = 'اسم التصميم']) {
   var value = initial;
   return showDialog<String>(
     context: context,
@@ -11,7 +13,7 @@ Future<String?> askName(BuildContext context, [String initial = '']) {
       }
 
       return AlertDialog(
-        title: const Text('اسم التصميم'),
+        title: Text(title),
         content: TextFormField(
           initialValue: initial,
           autofocus: true,
@@ -32,6 +34,24 @@ class Projects extends StatelessWidget {
   const Projects({super.key, required this.store});
   final Store store;
 
+  Future<void> confirmRemove(BuildContext context, Project p) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('حذف «${p.name}»؟'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (yes == true) await store.remove(p);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (store.projects.isEmpty) {
@@ -43,31 +63,25 @@ class Projects extends StatelessWidget {
           title: Text(p.name),
           subtitle: Text(MaterialLocalizations.of(context)
               .formatMediumDate(p.updatedAt)),
-          onTap: () async {
-            final n = await askName(context, p.name);
-            if (n != null) await store.rename(p, n);
-          },
-          trailing: IconButton(
-            tooltip: 'حذف',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () async {
-              final yes = await showDialog<bool>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: Text('حذف «${p.name}»؟'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(c, false),
-                        child: const Text('إلغاء')),
-                    TextButton(
-                        onPressed: () => Navigator.pop(c, true),
-                        child: const Text('حذف')),
-                  ],
-                ),
-              );
-              if (yes == true) await store.remove(p);
-            },
-          ),
+          onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => Editor(store: store, project: p))),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: 'إعادة تسمية',
+              icon: const Icon(Icons.edit),
+              onPressed: () async {
+                final n = await askName(context, p.name);
+                if (n != null) await store.rename(p, n);
+              },
+            ),
+            IconButton(
+              tooltip: 'حذف',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => confirmRemove(context, p),
+            ),
+          ]),
         ),
     ]);
   }

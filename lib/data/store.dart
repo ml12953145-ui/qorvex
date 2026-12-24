@@ -2,17 +2,47 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class Element {
+  Element(this.type,
+      {this.x = 0.3, this.y = 0.4, this.size = 0.4, this.color = 0, this.text = ''});
+  final String type; // text, box, circle
+  double x, y, size; // fractions of the canvas
+  int color;
+  String text;
+
+  Map<String, dynamic> toJson() => {
+        'type': type, 'x': x, 'y': y, 'size': size, 'color': color, 'text': text,
+      };
+
+  static Element fromJson(Map<String, dynamic> j) => Element(j['type'],
+      x: (j['x'] as num).toDouble(),
+      y: (j['y'] as num).toDouble(),
+      size: (j['size'] as num).toDouble(),
+      color: j['color'],
+      text: j['text']);
+}
+
 class Project {
-  Project(this.id, this.name, this.updatedAt);
+  Project(this.id, this.name, this.updatedAt, [List<Element>? elements])
+      : elements = elements ?? [];
   final String id;
   String name;
   DateTime updatedAt;
+  final List<Element> elements;
 
-  Map<String, dynamic> toJson() =>
-      {'v': 1, 'id': id, 'name': name, 'updatedAt': updatedAt.toIso8601String()};
+  Map<String, dynamic> toJson() => {
+        'v': 2,
+        'id': id,
+        'name': name,
+        'updatedAt': updatedAt.toIso8601String(),
+        'elements': [for (final e in elements) e.toJson()],
+      };
 
-  static Project fromJson(Map<String, dynamic> j) =>
-      Project(j['id'], j['name'], DateTime.parse(j['updatedAt']));
+  static Project fromJson(Map<String, dynamic> j) => Project(
+      j['id'],
+      j['name'],
+      DateTime.parse(j['updatedAt']),
+      [for (final e in j['elements'] ?? []) Element.fromJson(e)]);
 }
 
 class Store extends ChangeNotifier {
@@ -47,10 +77,14 @@ class Store extends ChangeNotifier {
     return _save();
   }
 
-  Future<void> rename(Project x, String name) {
-    x.name = name;
+  Future<void> touch(Project x) {
     x.updatedAt = DateTime.now();
     return _save();
+  }
+
+  Future<void> rename(Project x, String name) {
+    x.name = name;
+    return touch(x);
   }
 
   Future<void> remove(Project x) {
