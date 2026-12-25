@@ -14,7 +14,8 @@ class Apps extends StatefulWidget {
 }
 
 class _AppsState extends State<Apps> with WidgetsBindingObserver {
-  List<Map> apps = [];
+  static List<Map> cache = [];
+  List<Map> apps = cache;
   String query = '';
   String? message = 'جاري تحميل التطبيقات...';
   int columns = 4;
@@ -27,6 +28,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (apps.isNotEmpty) message = null;
     restore();
     load();
   }
@@ -83,8 +85,11 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     try {
       final list = await channel.invokeListMethod<Map>('list');
       if (!mounted) return;
+      String key(List<Map> l) =>
+          l.map((a) => '${a['package']}|${a['name']}').join();
+      if (apps.isNotEmpty && key(apps) == key(list ?? [])) return;
       setState(() {
-        apps = list ?? [];
+        apps = cache = list ?? [];
         message = apps.isEmpty ? 'لم يتم العثور على تطبيقات' : null;
       });
     } catch (_) {

@@ -11,6 +11,8 @@ import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
+    private val icons = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qorvex/apps")
@@ -44,16 +46,20 @@ class MainActivity : FlutterActivity() {
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != packageName }
             .map {
-                val bitmap = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
-                val icon = it.loadIcon(packageManager)
-                icon.setBounds(0, 0, 144, 144)
-                icon.draw(Canvas(bitmap))
-                val out = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                val png = icons.getOrPut(it.activityInfo.packageName) {
+                    val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                    val icon = it.loadIcon(packageManager)
+                    icon.setBounds(0, 0, 128, 128)
+                    icon.draw(Canvas(bitmap))
+                    val out = ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    bitmap.recycle()
+                    out.toByteArray()
+                }
                 mapOf(
                     "name" to it.loadLabel(packageManager).toString(),
                     "package" to it.activityInfo.packageName,
-                    "icon" to out.toByteArray()
+                    "icon" to png
                 )
             }
             .sortedBy { (it["name"] as String).lowercase() }
