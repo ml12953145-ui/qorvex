@@ -4,7 +4,7 @@ import '../data/store.dart';
 import 'apps.dart';
 import 'dashboard.dart';
 import 'projects.dart';
-import 'settings.dart';
+import '../launcher/settings_screen.dart';
 
 class Shell extends StatefulWidget {
   const Shell({super.key, required this.store});
@@ -30,12 +30,12 @@ class _ShellState extends State<Shell> {
               tooltip: 'الإعدادات',
               icon: const Icon(Icons.settings),
               onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => Settings(store: s))),
+                  MaterialPageRoute(builder: (_) => LauncherSettings(store: s))),
             ),
           ],
         ),
         body: [
-          const Apps(),
+          Apps(store: s),
           Dashboard(store: s, openProjects: () => setState(() => tab = 2)),
           Projects(store: s),
         ][tab],

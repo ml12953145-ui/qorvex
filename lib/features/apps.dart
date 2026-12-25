@@ -1,14 +1,16 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'projects.dart';
+import '../data/store.dart';
+import '../launcher/config.dart';
+import '../launcher/settings_screen.dart';
 
 const channel = MethodChannel('qorvex/apps');
 
 class Apps extends StatefulWidget {
-  const Apps({super.key});
+  const Apps({super.key, required this.store});
+  final Store store;
   @override
   State<Apps> createState() => _AppsState();
 }
@@ -18,24 +20,30 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   List<Map> apps = cache;
   String query = '';
   String? message = 'جاري تحميل التطبيقات...';
-  int columns = 4;
-  double size = 52;
-  bool labels = true;
-  List<String> dock = [], hidden = [];
-  Map<String, List<String>> folders = {};
+  int get columns => launcher.columns;
+  double get size => launcher.size;
+  bool get labels => launcher.labels;
+  List<String> get dock => launcher.dock;
+  List<String> get hidden => launcher.hidden;
+  Map<String, List<String>> get folders => launcher.folders;
+
+  void refresh() => setState(() {});
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (apps.isNotEmpty) message = null;
-    restore();
+    launcher.apps = apps;
+    launcher.addListener(refresh);
+    launcher.load();
     load();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    launcher.removeListener(refresh);
     super.dispose();
   }
 
@@ -44,42 +52,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) load();
   }
 
-  Future<void> restore() async {
-    final p = await SharedPreferences.getInstance();
-    final raw = p.getString('launcher');
-    if (raw == null || !mounted) return;
-    try {
-      final j = jsonDecode(raw);
-      setState(() {
-        columns = j['columns'];
-        size = (j['size'] as num).toDouble();
-        labels = j['labels'];
-        dock = List<String>.from(j['dock']);
-        hidden = List<String>.from(j['hidden']);
-        folders = {
-          for (final e in (j['folders'] as Map).entries)
-            e.key as String: List<String>.from(e.value)
-        };
-      });
-    } catch (_) {
-      await p.setString('launcher_backup', raw);
-    }
-  }
-
-  Future<void> change(VoidCallback f) async {
-    setState(f);
-    final p = await SharedPreferences.getInstance();
-    await p.setString(
-        'launcher',
-        jsonEncode({
-          'columns': columns,
-          'size': size,
-          'labels': labels,
-          'dock': dock,
-          'hidden': hidden,
-          'folders': folders,
-        }));
-  }
+  void change(VoidCallback f) => launcher.change(f);
 
   Future<void> load() async {
     try {
@@ -89,7 +62,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           l.map((a) => '${a['package']}|${a['name']}').join();
       if (apps.isNotEmpty && key(apps) == key(list ?? [])) return;
       setState(() {
-        apps = cache = list ?? [];
+        apps = cache = launcher.apps = list ?? [];
         message = apps.isEmpty ? 'لم يتم العثور على تطبيقات' : null;
       });
     } catch (_) {
@@ -102,8 +75,15 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           ...apps.where((a) => a['package'] == id && !hidden.contains(id))
       ];
 
-  Widget icon(Map a, double s) => Image.memory(a['icon'] as Uint8List,
-      width: s, height: s, gaplessPlayback: true);
+  Widget icon(Map a, double s) {
+    final image = Image.memory(a['icon'] as Uint8List,
+        width: s, height: s, gaplessPlayback: true);
+    if (launcher.shape == 0) return image;
+    return ClipRRect(
+        borderRadius:
+            BorderRadius.circular(launcher.shape == 1 ? s / 2 : s * 0.3),
+        child: image);
+  }
 
   Widget tile(Widget picture, String name,
           {required VoidCallback onTap, required VoidCallback onLongPress}) =>
@@ -121,7 +101,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                   textDirection: RegExp(r'^[A-Za-z0-9]').hasMatch(name)
                       ? TextDirection.ltr
                       : TextDirection.rtl,
-                  style: const TextStyle(fontSize: 12)),
+                  style: TextStyle(fontSize: launcher.labelSize)),
             ),
         ]),
       );
@@ -162,7 +142,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             if (dock.contains(id))
               item(Icons.remove_circle_outline, 'إزالة من الشريط السفلي',
                   () => change(() => dock.remove(id)))
-            else if (byIds(dock).length < 5)
+            else if (byIds(dock).length < launcher.dockMax)
               item(Icons.add_circle_outline, 'إضافة للشريط السفلي',
                   () => change(() => dock.add(id))),
             item(Icons.visibility_off, 'إخفاء التطبيق',
@@ -201,8 +181,8 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           width: 320,
           height: 320,
           child: GridView(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3, mainAxisExtent: 104),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: launcher.folderColumns, mainAxisExtent: 104),
             children: [
               for (final a in byIds(folders[name] ?? []))
                 appTile(a, before: () => Navigator.pop(c)),
@@ -221,57 +201,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
-  void options() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) => StatefulBuilder(builder: (c, refresh) {
-        void apply(VoidCallback f) {
-          change(f);
-          refresh(() {});
-        }
-
-        return SafeArea(
-          child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(12),
-              children: [
-                const Text('عدد الأعمدة'),
-                Wrap(spacing: 8, children: [
-                  for (final n in [3, 4, 5, 6])
-                    ChoiceChip(
-                        label: Text('$n'),
-                        selected: columns == n,
-                        onSelected: (_) => apply(() => columns = n)),
-                ]),
-                const Text('حجم الأيقونات'),
-                Slider(
-                    min: 36,
-                    max: 56,
-                    value: size.clamp(36.0, 56.0),
-                    onChanged: (v) => apply(() => size = v)),
-                SwitchListTile(
-                    title: const Text('إظهار أسماء التطبيقات'),
-                    value: labels,
-                    onChanged: (v) => apply(() => labels = v)),
-                ListTile(
-                    leading: const Icon(Icons.home),
-                    title: const Text('تعيين كشاشة رئيسية'),
-                    onTap: () => channel.invokeMethod('homeSettings')),
-                if (hidden.isNotEmpty) const Text('التطبيقات المخفية'),
-                for (final a in apps.where((a) => hidden.contains(a['package'])))
-                  ListTile(
-                    leading: icon(a, 32),
-                    title: Text(a['name'] as String),
-                    trailing: const Icon(Icons.visibility),
-                    onTap: () => apply(() => hidden.remove(a['package'])),
-                  ),
-              ]),
-        );
-      }),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final searching = query.isNotEmpty;
@@ -283,7 +212,9 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       return (a['name'] as String).toLowerCase().contains(query.toLowerCase());
     }).toList();
     final names = searching ? <String>[] : folders.keys.toList();
-    final docked = byIds(dock);
+    final docked = launcher.dockOn
+        ? byIds(dock).take(launcher.dockMax).toList()
+        : <Map>[];
 
     return Column(children: [
       Padding(
@@ -296,7 +227,11 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             suffixIcon: IconButton(
                 tooltip: 'خيارات اللانشر',
                 icon: const Icon(Icons.tune),
-                onPressed: options),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) =>
+                            LauncherSettings(store: widget.store)))),
             border:
                 OutlineInputBorder(borderRadius: BorderRadius.circular(30)),
           ),
