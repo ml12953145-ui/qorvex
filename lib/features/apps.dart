@@ -50,7 +50,10 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) load();
+    if (state == AppLifecycleState.resumed) {
+      refresh();
+      load();
+    }
   }
 
   void change(VoidCallback f) => launcher.change(f);
@@ -99,12 +102,17 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         ]),
       );
 
+  void open(Map a) {
+    launcher.record(a['package'] as String);
+    channel.invokeMethod('launch', a['package']);
+  }
+
   Widget appTile(Map a, {VoidCallback? before}) => tile(
         icon(a, size),
         a['name'] as String,
         onTap: () {
           before?.call();
-          channel.invokeMethod('launch', a['package']);
+          open(a);
         },
         onLongPress: () {
           before?.call();
@@ -206,7 +214,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     }).toList();
     final names = searching ? <String>[] : folders.keys.toList();
     final docked = launcher.dockOn
-        ? byIds(dock).take(launcher.dockMax).toList()
+        ? byIds(launcher.shownDock).take(launcher.dockMax).toList()
         : <Map>[];
 
     return Column(children: [
@@ -270,8 +278,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
               children: [
                 for (final a in docked)
                   GestureDetector(
-                    onTap: () =>
-                        channel.invokeMethod('launch', a['package']),
+                    onTap: () => open(a),
                     onLongPress: () => menu(a),
                     child: icon(a, 46),
                   ),

@@ -59,7 +59,8 @@ class MainActivity : FlutterActivity() {
                 mapOf(
                     "name" to it.loadLabel(packageManager).toString(),
                     "package" to it.activityInfo.packageName,
-                    "icon" to png
+                    "icon" to png,
+                    "category" to if (android.os.Build.VERSION.SDK_INT >= 26) it.activityInfo.applicationInfo.category else -1
                 )
             }
             .sortedBy { (it["name"] as String).lowercase() }

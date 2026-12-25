@@ -13,9 +13,19 @@ class LauncherConfig extends ChangeNotifier {
   List<String> dock = [], hidden = [];
   Map<String, List<String>> folders = {};
   List<Map> apps = [];
+  bool smartDock = false;
+  String? previous; // layout before the last automatic sort
+  Map<String, List<int>> uses = {}; // launches per part of the day
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
+    previous = p.getString('launcher_undo');
+    try {
+      uses = {
+        for (final e in (jsonDecode(p.getString('uses') ?? '{}') as Map).entries)
+          e.key as String: List<int>.from(e.value)
+      };
+    } catch (_) {}
     final raw = p.getString('launcher');
     if (raw == null) return;
     try {
@@ -31,7 +41,7 @@ class LauncherConfig extends ChangeNotifier {
         'folderColumns': folderColumns, 'shape': shape,
         'radius': radius, 'border': border, 'glow': glow, 'inset': inset,
         'backdrop': backdrop, 'borderColor': borderColor,
-        'dock': dock, 'hidden': hidden, 'folders': folders,
+        'smartDock': smartDock, 'dock': dock, 'hidden': hidden, 'folders': folders,
       });
 
   void _apply(String raw) {
@@ -48,6 +58,7 @@ class LauncherConfig extends ChangeNotifier {
     labelSize = ((j['labelSize'] ?? 12) as num).toDouble().clamp(9, 15);
     labels = j['labels'] ?? true;
     dockOn = j['dockOn'] ?? true;
+    smartDock = j['smartDock'] ?? false;
     dockMax = ((j['dockMax'] ?? 5) as int).clamp(3, 6);
     folderColumns = ((j['folderColumns'] ?? 3) as int).clamp(2, 4);
     shape = ((j['shape'] ?? 0) as int).clamp(0, 6);
@@ -70,6 +81,68 @@ class LauncherConfig extends ChangeNotifier {
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setString('launcher', export());
+  }
+
+  int get _part => DateTime.now().hour ~/ 6;
+
+  /// Most used apps for this part of the day, or the pinned dock.
+  List<String> get shownDock {
+    if (!smartDock) return dock;
+    final ranked = uses.keys
+        .where((id) => uses[id]![_part] > 0 && !hidden.contains(id))
+        .toList()
+      ..sort((a, b) => uses[b]![_part].compareTo(uses[a]![_part]));
+    return {...ranked, ...dock}.take(dockMax).toList();
+  }
+
+  Future<void> record(String id) async {
+    (uses[id] ??= [0, 0, 0, 0])[_part]++;
+    final p = await SharedPreferences.getInstance();
+    await p.setString('uses', jsonEncode(uses));
+  }
+
+  Future<void> clearUses() async {
+    uses = {};
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.remove('uses');
+  }
+
+  /// Puts loose apps into folders by the category Android reports.
+  Future<int> organize() async {
+    const names = {
+      0: 'ألعاب', 1: 'صوتيات', 2: 'فيديو', 3: 'صور',
+      4: 'تواصل', 5: 'أخبار', 6: 'خرائط', 7: 'إنتاجية',
+    };
+    final taken = {...hidden, for (final l in folders.values) ...l};
+    final groups = <String, List<String>>{};
+    for (final a in apps) {
+      final name = names[a['category']];
+      final id = a['package'] as String;
+      if (name != null && !taken.contains(id)) {
+        (groups[name] ??= []).add(id);
+      }
+    }
+    groups.removeWhere((n, l) => l.length < 2 && !folders.containsKey(n));
+    if (groups.isEmpty) return 0;
+    previous = export();
+    final p = await SharedPreferences.getInstance();
+    await p.setString('launcher_undo', previous!);
+    await change(() {
+      for (final e in groups.entries) {
+        (folders[e.key] ??= []).addAll(e.value);
+      }
+    });
+    return groups.values.fold<int>(0, (n, l) => n + l.length);
+  }
+
+  Future<void> undo() async {
+    final raw = previous;
+    if (raw == null) return;
+    previous = null;
+    await restore(raw);
+    final p = await SharedPreferences.getInstance();
+    await p.remove('launcher_undo');
   }
 
   Future<bool> restore(String raw) async {

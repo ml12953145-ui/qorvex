@@ -19,6 +19,7 @@ const tabs = [
   (Icons.folder, 'المجلدات'),
   (Icons.palette, 'المظهر'),
   (Icons.backup, 'النسخ'),
+  (Icons.auto_fix_high, 'الترتيب'),
 ];
 
 class _LauncherSettingsState extends State<LauncherSettings> {
@@ -84,7 +85,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
   Widget preview(Color accent) {
     final ids = launcher.apps.map((a) => a['package']).toList();
     final docked = [
-      for (final id in launcher.dock)
+      for (final id in launcher.shownDock)
         if (ids.contains(id)) ids.indexOf(id)
     ].take(launcher.dockMax).toList();
     Widget button(double top, double height, {required bool left}) => Positioned(
@@ -301,6 +302,37 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                       say(context, ok ? 'تمت الاستعادة' : 'النص ليس نسخة صالحة');
                     }
                   },
+                ),
+              ],
+              [
+                ListTile(
+                  leading: const Icon(Icons.auto_fix_high),
+                  title: const Text('رتّب تطبيقاتي في مجلدات'),
+                  subtitle: const Text('حسب تصنيف Android لكل تطبيق'),
+                  onTap: () async {
+                    final n = await launcher.organize();
+                    if (context.mounted) {
+                      say(context,
+                          n == 0 ? 'لا توجد تطبيقات جديدة لترتيبها' : 'تم ترتيب $n');
+                    }
+                  },
+                ),
+                ListTile(
+                  enabled: launcher.previous != null,
+                  leading: const Icon(Icons.undo),
+                  title: const Text('تراجع عن آخر ترتيب'),
+                  subtitle: const Text('يعيد الإعدادات كما كانت قبله'),
+                  onTap: launcher.undo,
+                ),
+                toggle('شريط حسب وقت اليوم', launcher.smartDock,
+                    (v) => launcher.smartDock = v),
+                const ListTile(
+                    subtitle: Text(
+                        'يعرض أكثر تطبيقاتك استخداماً من QORVEX في هذا الوقت. البيانات تبقى في هاتفك.')),
+                ListTile(
+                  leading: const Icon(Icons.delete_outline),
+                  title: const Text('مسح سجل الاستخدام'),
+                  onTap: launcher.clearUses,
                 ),
               ],
             ];
