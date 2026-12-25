@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app/theme.dart';
 import '../data/store.dart';
 import 'config.dart';
+import 'icon.dart';
 
 class LauncherSettings extends StatefulWidget {
   const LauncherSettings({super.key, required this.store});
@@ -57,75 +58,147 @@ class _LauncherSettingsState extends State<LauncherSettings> {
   void say(BuildContext c, String text) =>
       ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(text)));
 
-  Widget appIcon(int i, double s) {
-    final radius = BorderRadius.circular(
-        launcher.shape == 1 ? s / 2 : (launcher.shape == 2 ? s * 0.3 : s * 0.18));
-    if (i < launcher.apps.length) {
-      return ClipRRect(
-          borderRadius: radius,
-          child: Image.memory(launcher.apps[i]['icon'] as Uint8List,
-              width: s, height: s, gaplessPlayback: true));
-    }
-    return Container(
-        width: s,
-        height: s,
-        decoration: BoxDecoration(color: Colors.white24, borderRadius: radius));
-  }
+  Widget appIcon(int i, double s) => i < launcher.apps.length
+      ? iconView(launcher.apps[i]['icon'] as Uint8List, s)
+      : SizedBox(width: s, height: s);
 
+  Widget colors(String title, int from, int value, void Function(int) set) =>
+      ListTile(
+        title: Text(title),
+        subtitle: Wrap(spacing: 8, runSpacing: 8, children: [
+          for (var i = from; i < backdrops.length; i++)
+            GestureDetector(
+              onTap: () => launcher.change(() => set(i)),
+              child: CircleAvatar(
+                radius: 16,
+                backgroundColor: backdrops[i],
+                child: value == i
+                    ? const Icon(Icons.check, color: Colors.grey)
+                    : (i == 0 ? const Icon(Icons.block) : null),
+              ),
+            ),
+        ]),
+      );
+
+  // A 360x800 logical phone, so icon sizes look as they will on a real screen.
   Widget preview(Color accent) {
-    final s = launcher.size * 0.5;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 350),
-      width: 220,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: accent, width: 2),
-        gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [accent.withAlpha(70), ink]),
-        boxShadow: [BoxShadow(color: accent.withAlpha(110), blurRadius: 40)],
-      ),
-      child: FittedBox(
-        child: SizedBox(
-          width: 200,
-          child: Column(children: [
-            for (var row = 0; row < 3; row++)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      for (var c = 0; c < launcher.columns; c++)
-                        Column(children: [
-                          appIcon(row * launcher.columns + c, s),
-                          if (launcher.labels)
-                            Container(
-                                margin: const EdgeInsets.only(top: 4),
-                                width: s * 0.8,
-                                height: launcher.labelSize / 3,
-                                color: Colors.white38),
-                        ]),
-                    ]),
+    final ids = launcher.apps.map((a) => a['package']).toList();
+    final docked = [
+      for (final id in launcher.dock)
+        if (ids.contains(id)) ids.indexOf(id)
+    ].take(launcher.dockMax).toList();
+    Widget button(double top, double height, {required bool left}) => Positioned(
+        top: top,
+        left: left ? 0 : null,
+        right: left ? null : 0,
+        child: Container(
+            width: 5,
+            height: height,
+            decoration: BoxDecoration(
+                color: const Color(0xFF5B5B66),
+                borderRadius: BorderRadius.circular(3))));
+    return FittedBox(
+      child: SizedBox(
+        width: 386,
+        height: 824,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(children: [
+            button(170, 56, left: true),
+            button(240, 90, left: true),
+            button(220, 110, left: false),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.black,
+                borderRadius: BorderRadius.circular(56),
+                border: Border.all(color: const Color(0xFF6E6E7A), width: 4),
               ),
-            if (launcher.dockOn)
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                    color: Colors.white12,
-                    borderRadius: BorderRadius.circular(18)),
-                child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      for (var i = 0; i < launcher.dockMax; i++)
-                        appIcon(i + 12, 24),
-                    ]),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(44),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [accent.withAlpha(90), ink])),
+                  child: screen(docked),
+                ),
               ),
+            ),
           ]),
         ),
       ),
     );
+  }
+
+  Widget screen(List<int> docked) {
+    final s = launcher.size;
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
+        child: Stack(alignment: Alignment.center, children: [
+          Row(children: [
+            Text(TimeOfDay.now().format(context),
+                style: const TextStyle(fontSize: 13)),
+            const Spacer(),
+            const Icon(Icons.wifi, size: 15),
+            const SizedBox(width: 6),
+            const Icon(Icons.battery_full, size: 15),
+          ]),
+          const CircleAvatar(radius: 9, backgroundColor: Colors.black),
+        ]),
+      ),
+      Container(
+        height: 46,
+        margin: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+            color: Colors.white12, borderRadius: BorderRadius.circular(30)),
+        child: const Row(children: [
+          Icon(Icons.search, size: 20),
+          Spacer(),
+          Icon(Icons.tune, size: 20),
+        ]),
+      ),
+      Expanded(
+        child: GridView.builder(
+          padding: EdgeInsets.zero,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: launcher.columns, mainAxisExtent: s + 40),
+          itemCount: launcher.columns * 6,
+          itemBuilder: (_, i) => Column(children: [
+            appIcon(i, s),
+            if (launcher.labels && i < launcher.apps.length)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(3, 5, 3, 0),
+                child: Text(launcher.apps[i]['name'] as String,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: launcher.labelSize)),
+              ),
+          ]),
+        ),
+      ),
+      if (launcher.dockOn && docked.isNotEmpty)
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+              color: Colors.white12, borderRadius: BorderRadius.circular(24)),
+          child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [for (final i in docked) appIcon(i, 44)]),
+        ),
+      Container(
+          width: 120,
+          height: 5,
+          margin: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+              color: Colors.white54, borderRadius: BorderRadius.circular(3))),
+    ]);
   }
 
   @override
@@ -173,8 +246,25 @@ class _LauncherSettingsState extends State<LauncherSettings> {
               ],
               [
                 choices('شكل الأيقونات',
-                    const [('الأصلي', 0), ('دائري', 1), ('مستدير', 2)],
+                    const [
+                      ('الأصلي', 0), ('دائري', 1), ('مستدير', 2), ('مربع', 3),
+                      ('ماسي', 4), ('انسيابي', 5), ('مخصص', 6),
+                    ],
                     launcher.shape, (v) => launcher.shape = v),
+                if (launcher.shape == 6) ...[
+                  slide('استدارة الزوايا', launcher.radius, 0, 0.5,
+                      (v) => launcher.radius = v),
+                  slide('تصغير الصورة داخل الإطار', launcher.inset, 0, 0.2,
+                      (v) => launcher.inset = v),
+                  colors('خلفية الأيقونة', 0, launcher.backdrop,
+                      (v) => launcher.backdrop = v),
+                  slide('سمك الإطار', launcher.border, 0, 4,
+                      (v) => launcher.border = v),
+                  slide('التوهج', launcher.glow, 0, 14,
+                      (v) => launcher.glow = v),
+                  colors('لون الإطار والتوهج', 1, launcher.borderColor,
+                      (v) => launcher.borderColor = v),
+                ],
                 ListTile(
                   title: const Text('لون التطبيق'),
                   subtitle: Wrap(spacing: 12, children: [
@@ -217,7 +307,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
             return SafeArea(
               child: Column(children: [
                 Expanded(
-                  flex: 5,
+                  flex: 7,
                   child: Padding(
                       padding: const EdgeInsets.all(8),
                       child: Center(child: preview(accent))),
@@ -232,16 +322,15 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                             onTap: () => setState(() => tab = i),
                             child: Column(children: [
                               AnimatedContainer(
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeOutBack,
-                                width: tab == i ? 52 : 42,
-                                height: tab == i ? 52 : 42,
+                                duration: const Duration(milliseconds: 150),
+                                width: 44,
+                                height: 44,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: tab == i ? accent : surface,
                                   boxShadow: [
                                     if (tab == i)
-                                      BoxShadow(color: accent, blurRadius: 18)
+                                      BoxShadow(color: accent.withAlpha(90), blurRadius: 8)
                                   ],
                                 ),
                                 child: Icon(tabs[i].$1, size: 22),
@@ -256,7 +345,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                 Expanded(
                   flex: 4,
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
+                    duration: const Duration(milliseconds: 120),
                     child: Container(
                       key: ValueKey(tab),
                       margin: const EdgeInsets.all(12),

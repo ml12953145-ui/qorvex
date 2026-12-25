@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'projects.dart';
 import '../data/store.dart';
 import '../launcher/config.dart';
+import '../launcher/icon.dart';
 import '../launcher/settings_screen.dart';
 
 const channel = MethodChannel('qorvex/apps');
@@ -75,15 +76,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           ...apps.where((a) => a['package'] == id && !hidden.contains(id))
       ];
 
-  Widget icon(Map a, double s) {
-    final image = Image.memory(a['icon'] as Uint8List,
-        width: s, height: s, gaplessPlayback: true);
-    if (launcher.shape == 0) return image;
-    return ClipRRect(
-        borderRadius:
-            BorderRadius.circular(launcher.shape == 1 ? s / 2 : s * 0.3),
-        child: image);
-  }
+  Widget icon(Map a, double s) => iconView(a['icon'] as Uint8List, s);
 
   Widget tile(Widget picture, String name,
           {required VoidCallback onTap, required VoidCallback onLongPress}) =>
