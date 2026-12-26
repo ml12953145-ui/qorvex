@@ -75,7 +75,7 @@ class Dashboard extends StatelessWidget {
               gradient: LinearGradient(
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
-                  colors: [color, color.withAlpha(90)]),
+                  colors: const [Color(0xFF2A2A33), Color(0xFF141418)]),
             ),
             child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -111,7 +111,7 @@ class Dashboard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
               child: Text(title,
                   style: const TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.bold, color: gold)),
+                      fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white70)),
             ),
             GridView.count(
               crossAxisCount: 4,
@@ -151,10 +151,14 @@ class Dashboard extends StatelessWidget {
                         height: 58,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(18),
-                          color: color.withAlpha(go == Go.soon ? 45 : 90),
-                          border: Border.all(color: color.withAlpha(160)),
+                          color: const Color(0xFF1B1B21),
+                          border: Border.all(color: const Color(0xFF34343E)),
                         ),
-                        child: Icon(icon, size: 28),
+                        child: Icon(icon,
+                            size: 28,
+                            color: go == Go.soon
+                                ? Colors.white30
+                                : const Color(0xFFD6D6DE)),
                       ),
                       const SizedBox(height: 4),
                       Text(label,

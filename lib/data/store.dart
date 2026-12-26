@@ -54,6 +54,7 @@ class Store extends ChangeNotifier {
   List<Project> projects = [];
   int accent = 0;
   String applied = '';
+  bool onboarded = true;
 
   Project? get appliedProject =>
       projects.where((p) => p.id == applied).firstOrNull;
@@ -62,6 +63,7 @@ class Store extends ChangeNotifier {
     final p = await SharedPreferences.getInstance();
     accent = (p.getInt('accent') ?? 0).clamp(0, 2);
     applied = p.getString('applied') ?? '';
+    onboarded = p.getBool('onboarded') ?? false;
     final raw = p.getString('projects');
     if (raw == null) return;
     try {
@@ -105,6 +107,13 @@ class Store extends ChangeNotifier {
   Future<void> apply(String id) {
     applied = id;
     return _save();
+  }
+
+  Future<void> finishOnboarding() async {
+    onboarded = true;
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('onboarded', true);
   }
 
   Future<void> setAccent(int i) {

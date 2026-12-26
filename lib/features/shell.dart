@@ -7,6 +7,7 @@ import '../studio/render.dart';
 import '../studio/studio.dart';
 import '../studios/info.dart';
 import 'apps.dart';
+import 'onboarding.dart';
 
 class Shell extends StatelessWidget {
   const Shell({super.key, required this.store});
@@ -21,6 +22,7 @@ class Shell extends StatelessWidget {
         child: ListenableBuilder(
           listenable: store,
           builder: (context, _) {
+            if (!store.onboarded) return Onboarding(store: store);
             final design = store.appliedProject;
             return Scaffold(
               appBar: AppBar(title: const Text(appName), actions: [

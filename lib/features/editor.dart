@@ -20,6 +20,7 @@ class _EditorState extends State<Editor> {
   final undoStack = <String>[], redoStack = <String>[];
   bool preview = false;
   double baseW = 0, baseH = 0, baseTurn = 0;
+  bool grid = false;
 
   List<DesignElement> get items => widget.project.elements;
   String snap() => jsonEncode([for (final e in items) e.toJson()]);
@@ -68,80 +69,6 @@ class _EditorState extends State<Editor> {
     }
   }
 
-  void library() => showModalBottomSheet(
-        context: context,
-        backgroundColor: panel,
-        builder: (c) => SafeArea(
-          child: GridView.count(
-            shrinkWrap: true,
-            crossAxisCount: 3,
-            padding: const EdgeInsets.all(12),
-            children: [
-              for (final (type, label, icon) in const [
-                ('text', 'نص', Icons.text_fields),
-                ('image', 'صورة', Icons.image),
-                ('clock', 'ساعة', Icons.schedule),
-                ('box', 'مربع', Icons.square_rounded),
-                ('circle', 'دائرة', Icons.circle),
-              ])
-                InkWell(
-                  onTap: () {
-                    Navigator.pop(c);
-                    pick(type);
-                  },
-                  child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [Icon(icon, size: 32), Text(label)]),
-                ),
-            ],
-          ),
-        ),
-      );
-
-  void layers() => showModalBottomSheet(
-        context: context,
-        backgroundColor: panel,
-        builder: (c) => StatefulBuilder(builder: (c, refresh) {
-          void apply(VoidCallback f) {
-            change(f);
-            refresh(() {});
-          }
-
-          return SafeArea(
-            child: ListView(children: [
-              const ListTile(title: Text('الطبقات (الأعلى أولاً)')),
-              for (final e in items.reversed.toList())
-                ListTile(
-                  selected: e == sel,
-                  title: Text(e.type == 'text' ? e.text : e.type, maxLines: 1),
-                  onTap: () {
-                    setState(() => sel = e);
-                    Navigator.pop(c);
-                  },
-                  leading: IconButton(
-                      icon: Icon(e.hidden
-                          ? Icons.visibility_off
-                          : Icons.visibility),
-                      onPressed: () => apply(() => e.hidden = !e.hidden)),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(
-                        icon: Icon(e.locked ? Icons.lock : Icons.lock_open),
-                        onPressed: () => apply(() => e.locked = !e.locked)),
-                    IconButton(
-                        icon: const Icon(Icons.arrow_upward),
-                        onPressed: () {
-                          final i = items.indexOf(e);
-                          if (i < items.length - 1) {
-                            apply(() => items.insert(i + 1, items.removeAt(i)));
-                          }
-                        }),
-                  ]),
-                ),
-            ]),
-          );
-        }),
-      );
-
   Widget slide(String label, double value, double min, double max,
           void Function(double) set) =>
       Row(children: [
@@ -181,7 +108,7 @@ class _EditorState extends State<Editor> {
           borderRadius: BorderRadius.circular(30),
           border: Border.all(color: const Color(0xFF8A8A96), width: 2)),
       child: AspectRatio(
-        aspectRatio: screen.width / screen.height,
+        aspectRatio: screen.shortestSide / screen.longestSide,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: LayoutBuilder(builder: (_, box) {
@@ -191,6 +118,13 @@ class _EditorState extends State<Editor> {
               child: ColoredBox(
                 color: const Color(0xFF101014),
                 child: Stack(children: [
+                  if (grid)
+                    const Positioned.fill(
+                        child: GridPaper(
+                            color: Colors.white12,
+                            divisions: 1,
+                            subdivisions: 1,
+                            interval: 24)),
                   for (final e in items)
                     if (!e.hidden)
                       Positioned(
@@ -240,90 +174,207 @@ class _EditorState extends State<Editor> {
     );
   }
 
+  static const names = {
+    'text': ('نص', Icons.text_fields),
+    'image': ('صورة', Icons.image),
+    'clock': ('ساعة', Icons.schedule),
+    'box': ('مربع', Icons.square_rounded),
+    'circle': ('دائرة', Icons.circle),
+  };
+
+  Widget frame(String title, Widget child) => Container(
+        margin: const EdgeInsets.all(4),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+            color: panel,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF2C2C35))),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Column(children: [
+            Padding(padding: const EdgeInsets.all(6), child: Text(title)),
+            Expanded(
+                child: Material(type: MaterialType.transparency, child: child)),
+          ]),
+        ),
+      );
+
+  Widget libraryPanel() => frame(
+        'العناصر',
+        ListView(children: [
+          for (final entry in names.entries)
+            tool(entry.value.$2, entry.value.$1, () => pick(entry.key)),
+          tool(Icons.newspaper, 'أخبار', null),
+          tool(Icons.music_note, 'موسيقى', null),
+          tool(Icons.movie, 'فيديو', null),
+        ]),
+      );
+
+  Widget layersPanel() => frame(
+        'الطبقات',
+        ListView(children: [
+          for (final e in items.reversed)
+            Container(
+              margin: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                  color: e == sel ? purple.withAlpha(70) : Colors.white10,
+                  borderRadius: BorderRadius.circular(10)),
+              child: Column(children: [
+                InkWell(
+                  onTap: () => setState(() => sel = e),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Row(children: [
+                      Icon(names[e.type]?.$2 ?? Icons.layers, size: 16),
+                      const SizedBox(width: 4),
+                      Expanded(
+                          child: Text(
+                              e.type == 'text'
+                                  ? e.text
+                                  : names[e.type]?.$1 ?? e.type,
+                              maxLines: 1,
+                              style: const TextStyle(fontSize: 11))),
+                    ]),
+                  ),
+                ),
+                Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      InkWell(
+                          onTap: () => change(() => e.hidden = !e.hidden),
+                          child: Icon(
+                              e.hidden
+                                  ? Icons.visibility_off
+                                  : Icons.visibility,
+                              size: 18)),
+                      InkWell(
+                          onTap: () {
+                            final i = items.indexOf(e);
+                            if (i < items.length - 1) {
+                              change(() =>
+                                  items.insert(i + 1, items.removeAt(i)));
+                            }
+                          },
+                          child: const Icon(Icons.arrow_upward, size: 18)),
+                    ]),
+              ]),
+            ),
+        ]),
+      );
+
+  Widget properties() {
+    final e = sel;
+    return frame(
+      'خصائص العنصر',
+      e == null
+          ? const Center(child: Text('حدد عنصراً'))
+          : ListView(padding: const EdgeInsets.all(6), children: [
+              slide('X', e.x, -0.3, 0.95, (v) => e.x = v),
+              slide('Y', e.y, -0.2, 0.95, (v) => e.y = v),
+              slide('العرض', e.size, 0.05, 1.5, (v) => e.size = v),
+              slide('الارتفاع', e.h, 0.05, 2.5, (v) => e.h = v),
+              slide('الدوران', e.turn, -3.15, 3.15, (v) => e.turn = v),
+              slide('الشفافية', e.opacity, 0.05, 1, (v) => e.opacity = v),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (var i = 0; i < palette.length; i++)
+                  GestureDetector(
+                      onTap: () => change(() => e.color = i),
+                      child: CircleAvatar(
+                          radius: 11, backgroundColor: palette[i])),
+              ]),
+            ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final e = sel;
+    VoidCallback? on(void Function(DesignElement) f) =>
+        e == null ? null : () => f(e);
     return Theme(
       data: ThemeData(
           brightness: Brightness.dark,
           colorSchemeSeed: purple,
           scaffoldBackgroundColor: const Color(0xFF0B0B0E)),
       child: Scaffold(
-        appBar: AppBar(title: Text(widget.project.name), actions: [
-          IconButton(
-              tooltip: 'معاينة',
-              icon: Icon(preview ? Icons.edit : Icons.play_arrow),
-              onPressed: () => setState(() {
-                    preview = !preview;
-                    sel = null;
-                  })),
-          TextButton(
-              onPressed: () async {
-                await widget.store.apply(widget.project.id);
-                if (context.mounted) {
-                  Navigator.of(context).popUntil((r) => r.isFirst);
-                }
-              },
-              child: const Text('تطبيق التصميم')),
-        ]),
+        appBar: AppBar(
+            titleSpacing: 0,
+            title: const Text('Creative Studio',
+                style: TextStyle(fontSize: 16)),
+            actions: [
+              tool(preview ? Icons.edit : Icons.visibility, 'المعاينة',
+                  () => setState(() {
+                        preview = !preview;
+                        sel = null;
+                      })),
+              tool(Icons.save, 'الحفظ', () {
+                save();
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('تم الحفظ')));
+              }),
+              FilledButton(
+                  onPressed: () async {
+                    await widget.store.apply(widget.project.id);
+                    if (context.mounted) {
+                      Navigator.of(context).popUntil((r) => r.isFirst);
+                    }
+                  },
+                  child: const Text('تطبيق')),
+              const SizedBox(width: 6),
+            ]),
         body: SafeArea(
           child: Column(children: [
-            Expanded(child: Center(child: canvas())),
-            if (!preview && e != null)
-              Container(
-                height: 190,
-                color: panel,
-                child: ListView(padding: const EdgeInsets.all(8), children: [
-                  Wrap(spacing: 10, children: [
-                    for (var i = 0; i < palette.length; i++)
-                      GestureDetector(
-                          onTap: () => change(() => e.color = i),
-                          child: CircleAvatar(
-                              radius: 14, backgroundColor: palette[i])),
-                  ]),
-                  slide('العرض', e.size, 0.05, 1.5, (v) => e.size = v),
-                  slide('الارتفاع', e.h, 0.05, 2.5, (v) => e.h = v),
-                  slide('الدوران', e.turn, -3.15, 3.15, (v) => e.turn = v),
-                  slide('الشفافية', e.opacity, 0.05, 1, (v) => e.opacity = v),
-                  TextButton.icon(
-                      onPressed: () => change(() {
-                            items.remove(e);
-                            sel = null;
-                          }),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('حذف العنصر')),
+            if (!preview)
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                tool(
+                    Icons.undo,
+                    'تراجع',
+                    undoStack.isEmpty
+                        ? null
+                        : () => travel(undoStack, redoStack)),
+                tool(
+                    Icons.redo,
+                    'إعادة',
+                    redoStack.isEmpty
+                        ? null
+                        : () => travel(redoStack, undoStack)),
+                tool(Icons.grid_4x4, 'الشبكة',
+                    () => setState(() => grid = !grid)),
+              ]),
+            Expanded(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(children: [
+                  if (!preview) SizedBox(width: 72, child: libraryPanel()),
+                  Expanded(child: Center(child: canvas())),
+                  if (!preview) SizedBox(width: 86, child: layersPanel()),
                 ]),
               ),
+            ),
+            if (!preview && e != null)
+              SizedBox(height: 170, child: properties()),
             if (!preview)
-              Container(
-                color: panel,
-                child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      tool(Icons.add_circle, 'إضافة', library),
-                      tool(Icons.layers, 'الطبقات', layers),
-                      tool(
-                          Icons.undo,
-                          'تراجع',
-                          undoStack.isEmpty
-                              ? null
-                              : () => travel(undoStack, redoStack)),
-                      tool(
-                          Icons.redo,
-                          'إعادة',
-                          redoStack.isEmpty
-                              ? null
-                              : () => travel(redoStack, undoStack)),
-                      tool(
-                          Icons.copy,
-                          'نسخ',
-                          e == null
-                              ? null
-                              : () => add(DesignElement.fromJson(e.toJson())
-                                ..x += 0.04
-                                ..y += 0.03)),
-                    ]),
-              ),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                tool(Icons.align_horizontal_center, 'توسيط',
+                    on((e) => change(() => e.x = (1 - e.size) / 2))),
+                tool(
+                    Icons.copy,
+                    'نسخ',
+                    on((e) => add(DesignElement.fromJson(e.toJson())
+                      ..x += 0.04
+                      ..y += 0.03))),
+                tool(
+                    Icons.delete_outline,
+                    'حذف',
+                    on((e) => change(() {
+                          items.remove(e);
+                          sel = null;
+                        }))),
+                tool(e?.locked == true ? Icons.lock : Icons.lock_open, 'قفل',
+                    on((e) => change(() => e.locked = !e.locked))),
+                tool(Icons.visibility_off, 'إخفاء',
+                    on((e) => change(() => e.hidden = !e.hidden))),
+              ]),
           ]),
         ),
       ),
