@@ -6,18 +6,20 @@ class DesignElement {
   DesignElement(this.type,
       {this.x = 0.25, this.y = 0.35, this.size = 0.5, double? h, this.color = 0,
       this.text = '', this.turn = 0, this.opacity = 1, this.hidden = false,
-      this.locked = false})
-      : h = h ?? (type == 'text' || type == 'clock' ? 0.18 : size);
+      this.locked = false, this.shadow = false})
+      : h = h ?? (const ['text', 'clock', 'date', 'battery', 'weather'].contains(type)
+            ? 0.14
+            : type == 'bar' ? 0.04 : size);
   final String type; // text, box, circle, image, clock
   double x, y, size, h, turn, opacity;
   int color;
   String text;
-  bool hidden, locked;
+  bool hidden, locked, shadow;
 
   Map<String, dynamic> toJson() => {
         'type': type, 'x': x, 'y': y, 'size': size, 'h': h, 'color': color,
         'text': text, 'turn': turn, 'opacity': opacity, 'hidden': hidden,
-        'locked': locked,
+        'locked': locked, 'shadow': shadow,
       };
 
   static DesignElement fromJson(Map<String, dynamic> j) {
@@ -25,7 +27,7 @@ class DesignElement {
     return DesignElement(j['type'],
         x: n('x')!, y: n('y')!, size: n('size')!, h: n('h'), color: j['color'],
         text: j['text'], turn: n('turn') ?? 0, opacity: n('opacity') ?? 1,
-        hidden: j['hidden'] ?? false, locked: j['locked'] ?? false);
+        hidden: j['hidden'] ?? false, locked: j['locked'] ?? false, shadow: j['shadow'] ?? false);
   }
 }
 

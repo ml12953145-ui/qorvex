@@ -52,6 +52,21 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(opened)
                     }
+                    "battery" -> {
+                        val manager = getSystemService(BATTERY_SERVICE) as android.os.BatteryManager
+                        result.success(manager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY))
+                    }
+                    "media" -> {
+                        val code = when (call.arguments as String) {
+                            "next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+                            "prev" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                            else -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                        }
+                        val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                        audio.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+                        audio.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+                        result.success(null)
+                    }
                     "homeSettings" -> {
                         startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                         result.success(null)

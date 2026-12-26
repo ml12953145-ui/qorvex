@@ -64,8 +64,21 @@ class _EditorState extends State<Editor> {
       final path = await const MethodChannel('qorvex/apps')
           .invokeMethod<String>('pickImage', 'el_');
       if (path != null && mounted) add(DesignElement('image', text: path));
+    } else if (type == 'app') {
+      final apps = await installedApps();
+      if (!mounted) return;
+      final id = await showDialog<String>(
+        context: context,
+        builder: (c) => SimpleDialog(title: const Text('اختر تطبيقاً'), children: [
+          for (final a in apps)
+            SimpleDialogOption(
+                onPressed: () => Navigator.pop(c, a['package'] as String),
+                child: Text(a['name'] as String)),
+        ]),
+      );
+      if (id != null) add(DesignElement('app', text: id, size: 0.18));
     } else {
-      add(DesignElement(type));
+      add(DesignElement(type, size: type == 'bar' ? 0.7 : 0.5));
     }
   }
 
@@ -180,6 +193,14 @@ class _EditorState extends State<Editor> {
     'clock': ('ساعة', Icons.schedule),
     'box': ('مربع', Icons.square_rounded),
     'circle': ('دائرة', Icons.circle),
+    'triangle': ('مثلث', Icons.change_history),
+    'star': ('نجمة', Icons.star),
+    'hexagon': ('سداسي', Icons.hexagon),
+    'date': ('تاريخ', Icons.calendar_today),
+    'weather': ('طقس', Icons.wb_sunny),
+    'battery': ('بطارية', Icons.battery_full),
+    'bar': ('شريط', Icons.linear_scale),
+    'app': ('تطبيق', Icons.apps),
   };
 
   Widget frame(String title, Widget child) => Container(
@@ -256,6 +277,15 @@ class _EditorState extends State<Editor> {
                             }
                           },
                           child: const Icon(Icons.arrow_upward, size: 18)),
+                      InkWell(
+                          onTap: () {
+                            final i = items.indexOf(e);
+                            if (i > 0) {
+                              change(() =>
+                                  items.insert(i - 1, items.removeAt(i)));
+                            }
+                          },
+                          child: const Icon(Icons.arrow_downward, size: 18)),
                     ]),
               ]),
             ),
@@ -275,6 +305,11 @@ class _EditorState extends State<Editor> {
               slide('الارتفاع', e.h, 0.05, 2.5, (v) => e.h = v),
               slide('الدوران', e.turn, -3.15, 3.15, (v) => e.turn = v),
               slide('الشفافية', e.opacity, 0.05, 1, (v) => e.opacity = v),
+              SwitchListTile(
+                  dense: true,
+                  title: const Text('الظل'),
+                  value: e.shadow,
+                  onChanged: (v) => change(() => e.shadow = v)),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (var i = 0; i < palette.length; i++)
                   GestureDetector(
@@ -346,7 +381,9 @@ class _EditorState extends State<Editor> {
                 textDirection: TextDirection.ltr,
                 child: Row(children: [
                   if (!preview) SizedBox(width: 72, child: libraryPanel()),
-                  Expanded(child: Center(child: canvas())),
+                  Expanded(
+                      child: Align(
+                          alignment: Alignment.topCenter, child: canvas())),
                   if (!preview) SizedBox(width: 86, child: layersPanel()),
                 ]),
               ),

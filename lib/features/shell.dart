@@ -1,20 +1,84 @@
 import 'package:flutter/material.dart';
-import '../app/theme.dart';
 import '../data/store.dart';
+import '../launcher/home.dart';
 import '../launcher/settings_screen.dart';
+import '../launcher/themes.dart';
 import '../launcher/wallpaper.dart';
 import '../studio/render.dart';
 import '../studio/studio.dart';
 import '../studios/info.dart';
 import 'apps.dart';
 import 'onboarding.dart';
+import 'projects.dart';
 
-class Shell extends StatelessWidget {
+class Shell extends StatefulWidget {
   const Shell({super.key, required this.store});
   final Store store;
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  final pages = PageController();
+  Store get store => widget.store;
+
+  @override
+  void dispose() {
+    pages.dispose();
+    super.dispose();
+  }
 
   void push(BuildContext c, Widget page) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => page));
+
+  Widget menu(BuildContext context, int appsPage) {
+    Widget item(IconData icon, String title, VoidCallback? go) => ListTile(
+          enabled: go != null,
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: go == null ? const Text('قريباً') : null,
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            Navigator.pop(context);
+            go?.call();
+          },
+        );
+    return Drawer(
+      backgroundColor: const Color(0xF0101013),
+      child: SafeArea(
+        child: ListView(children: [
+          const ListTile(
+              leading: Icon(Icons.diamond_outlined, size: 34),
+              title: Text('QORVEX LAUNCHER'),
+              subtitle: Text('More Than a Launcher')),
+          item(Icons.home, 'الشاشة الرئيسية', () => pages.jumpToPage(appsPage - 1)),
+          item(Icons.grid_view, 'جميع التطبيقات', () => pages.jumpToPage(appsPage)),
+          item(Icons.palette, 'الثيمات والمظاهر',
+              () => push(context, Themes(store: store))),
+          item(Icons.image, 'الخلفيات',
+              () => push(context, LauncherSettings(store: store, initialTab: 6))),
+          item(Icons.brush, 'Creative Studio',
+              () => push(context, Studio(store: store))),
+          item(
+              Icons.folder,
+              'إدارة المشاريع',
+              () => push(
+                  context,
+                  Scaffold(
+                      appBar: AppBar(title: const Text('المشاريع')),
+                      body: ListenableBuilder(
+                          listenable: store,
+                          builder: (_, __) => Projects(store: store))))),
+          item(Icons.star, 'معرض التصاميم', null),
+          item(Icons.music_note, 'Music Studio', null),
+          item(Icons.newspaper, 'News Studio', null),
+          item(Icons.extension, 'الإضافات', null),
+          item(Icons.settings, 'الإعدادات المتقدمة',
+              () => push(context, LauncherSettings(store: store))),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -24,29 +88,26 @@ class Shell extends StatelessWidget {
           builder: (context, _) {
             if (!store.onboarded) return Onboarding(store: store);
             final design = store.appliedProject;
+            final appsPage = design == null ? 1 : 2;
             return Scaffold(
-              appBar: AppBar(title: const Text(appName), actions: [
-                FilledButton.icon(
-                    onPressed: () => push(context, Studio(store: store)),
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('أبدع')),
-                IconButton(
-                    icon: const Icon(Icons.settings),
-                    onPressed: () =>
-                        push(context, LauncherSettings(store: store))),
-              ]),
+              drawer: menu(context, appsPage),
               body: Wallpaper(
-                child: PageView(
-                    key: ValueKey(store.applied),
-                    children: [
-                      if (design != null)
-                        GestureDetector(
-                            onLongPress: () => store.apply(''),
-                            behavior: HitTestBehavior.opaque,
-                            child: DesignView(project: design)),
-                      Apps(store: store),
-                      const InfoPage(),
-                    ]),
+                fallback: const [Color(0xFF26262C), Color(0xFF050506)],
+                child: SafeArea(
+                  child: PageView(
+                      key: ValueKey(store.applied),
+                      controller: pages,
+                      children: [
+                        if (design != null)
+                          GestureDetector(
+                              onLongPress: () => store.apply(''),
+                              behavior: HitTestBehavior.opaque,
+                              child: DesignView(project: design)),
+                        Home(openApps: () => pages.jumpToPage(appsPage)),
+                        Apps(store: store),
+                        const InfoPage(),
+                      ]),
+                ),
               ),
             );
           },
