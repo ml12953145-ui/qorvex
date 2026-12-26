@@ -4,22 +4,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class DesignElement {
   DesignElement(this.type,
-      {this.x = 0.3, this.y = 0.4, this.size = 0.4, this.color = 0, this.text = ''});
-  final String type; // text, box, circle
-  double x, y, size; // fractions of the canvas
+      {this.x = 0.25, this.y = 0.35, this.size = 0.5, double? h, this.color = 0,
+      this.text = '', this.turn = 0, this.opacity = 1, this.hidden = false,
+      this.locked = false})
+      : h = h ?? (type == 'text' || type == 'clock' ? 0.18 : size);
+  final String type; // text, box, circle, image, clock
+  double x, y, size, h, turn, opacity;
   int color;
   String text;
+  bool hidden, locked;
 
   Map<String, dynamic> toJson() => {
-        'type': type, 'x': x, 'y': y, 'size': size, 'color': color, 'text': text,
+        'type': type, 'x': x, 'y': y, 'size': size, 'h': h, 'color': color,
+        'text': text, 'turn': turn, 'opacity': opacity, 'hidden': hidden,
+        'locked': locked,
       };
 
-  static DesignElement fromJson(Map<String, dynamic> j) => DesignElement(j['type'],
-      x: (j['x'] as num).toDouble(),
-      y: (j['y'] as num).toDouble(),
-      size: (j['size'] as num).toDouble(),
-      color: j['color'],
-      text: j['text']);
+  static DesignElement fromJson(Map<String, dynamic> j) {
+    double? n(String k) => (j[k] as num?)?.toDouble();
+    return DesignElement(j['type'],
+        x: n('x')!, y: n('y')!, size: n('size')!, h: n('h'), color: j['color'],
+        text: j['text'], turn: n('turn') ?? 0, opacity: n('opacity') ?? 1,
+        hidden: j['hidden'] ?? false, locked: j['locked'] ?? false);
+  }
 }
 
 class Project {
@@ -31,7 +38,7 @@ class Project {
   final List<DesignElement> elements;
 
   Map<String, dynamic> toJson() => {
-        'v': 2,
+        'v': 3,
         'id': id,
         'name': name,
         'updatedAt': updatedAt.toIso8601String(),
@@ -39,25 +46,27 @@ class Project {
       };
 
   static Project fromJson(Map<String, dynamic> j) => Project(
-      j['id'],
-      j['name'],
-      DateTime.parse(j['updatedAt']),
+      j['id'], j['name'], DateTime.parse(j['updatedAt']),
       [for (final e in j['elements'] ?? []) DesignElement.fromJson(e)]);
 }
 
 class Store extends ChangeNotifier {
   List<Project> projects = [];
   int accent = 0;
+  String applied = '';
+
+  Project? get appliedProject =>
+      projects.where((p) => p.id == applied).firstOrNull;
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     accent = (p.getInt('accent') ?? 0).clamp(0, 2);
+    applied = p.getString('applied') ?? '';
     final raw = p.getString('projects');
     if (raw == null) return;
     try {
       projects = [for (final j in jsonDecode(raw)) Project.fromJson(j)];
     } catch (_) {
-      // Keep a copy of unreadable data instead of overwriting it.
       await p.setString('projects_backup', raw);
     }
   }
@@ -69,6 +78,7 @@ class Store extends ChangeNotifier {
     await p.setString(
         'projects', jsonEncode([for (final x in projects) x.toJson()]));
     await p.setInt('accent', accent);
+    await p.setString('applied', applied);
   }
 
   Future<void> create(String name) {
@@ -89,6 +99,11 @@ class Store extends ChangeNotifier {
 
   Future<void> remove(Project x) {
     projects.remove(x);
+    return _save();
+  }
+
+  Future<void> apply(String id) {
+    applied = id;
     return _save();
   }
 

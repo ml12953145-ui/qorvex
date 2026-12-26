@@ -34,10 +34,23 @@ class MainActivity : FlutterActivity() {
                     "pickImage" -> {
                         picking?.success(null)
                         picking = result
+                        prefix = call.arguments as? String ?: "wall_"
                         startActivityForResult(
                             Intent(Intent.ACTION_OPEN_DOCUMENT)
                                 .addCategory(Intent.CATEGORY_OPENABLE)
                                 .setType("image/*"), 41)
+                    }
+                    "openUrl" -> {
+                        val uri = android.net.Uri.parse(call.arguments as String)
+                        var opened = false
+                        if (uri.scheme == "http" || uri.scheme == "https") {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                opened = true
+                            } catch (e: android.content.ActivityNotFoundException) {
+                            }
+                        }
+                        result.success(opened)
                     }
                     "homeSettings" -> {
                         startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
@@ -49,6 +62,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var picking: MethodChannel.Result? = null
+    private var prefix = "wall_"
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != 41) {
@@ -65,12 +79,12 @@ class MainActivity : FlutterActivity() {
         thread {
             try {
                 // Keep a private copy so the wallpaper survives if the photo moves.
-                val file = java.io.File(filesDir, "wall_${System.currentTimeMillis()}")
+                val file = java.io.File(filesDir, "$prefix${System.currentTimeMillis()}")
                 contentResolver.openInputStream(uri)!!.use { input ->
                     file.outputStream().use { input.copyTo(it) }
                 }
                 filesDir.listFiles()
-                    ?.filter { it.name.startsWith("wall_") && it.name != file.name }
+                    ?.filter { prefix == "wall_" && it.name.startsWith("wall_") && it.name != file.name }
                     ?.forEach { it.delete() }
                 runOnUiThread { result.success(file.absolutePath) }
             } catch (e: Exception) {

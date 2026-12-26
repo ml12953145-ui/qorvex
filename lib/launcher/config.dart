@@ -63,7 +63,7 @@ class LauncherConfig extends ChangeNotifier {
     labels = j['labels'] ?? true;
     dockOn = j['dockOn'] ?? true;
     smartDock = j['smartDock'] ?? false;
-    wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 6);
+    wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 10);
     wallPath = j['wallPath'] ?? '';
     dim = ((j['dim'] ?? 0.2) as num).toDouble().clamp(0, 0.8);
     blur = ((j['blur'] ?? 0) as num).toDouble().clamp(0, 15);

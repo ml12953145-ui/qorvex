@@ -3,12 +3,15 @@ import '../app/theme.dart';
 import '../data/store.dart';
 import '../launcher/settings_screen.dart';
 import 'editor.dart';
+import '../launcher/themes.dart';
+import '../studios/info.dart';
 import 'projects.dart';
 
-enum Go { editor, launcher, wallpaper, soon }
+enum Go { editor, launcher, wallpaper, info, themes, soon }
 
 const groups = [
   ('التصميم', [
+    ('الثيمات', Icons.style, Color(0xFFFFB300), Go.themes),
     ('استديو الشاشة', Icons.phone_android, Color(0xFF8B2CF5), Go.editor),
     ('النصوص', Icons.text_fields, Color(0xFF1D5BFF), Go.editor),
     ('الأشكال', Icons.category, Color(0xFF2CB67D), Go.editor),
@@ -17,9 +20,9 @@ const groups = [
     ('الحركة', Icons.auto_awesome_motion, Color(0xFFFF8A00), Go.soon),
   ]),
   ('الاستديوهات', [
-    ('الأخبار', Icons.newspaper, Color(0xFFEF4565), Go.soon),
+    ('الأخبار', Icons.newspaper, Color(0xFFEF4565), Go.info),
     ('الموسيقى', Icons.music_note, Color(0xFFE040FB), Go.soon),
-    ('الطقس', Icons.wb_sunny, Color(0xFFFFB300), Go.soon),
+    ('الطقس', Icons.wb_sunny, Color(0xFFFFB300), Go.info),
     ('الفيديو', Icons.movie, Color(0xFF1D5BFF), Go.soon),
     ('الخلفيات', Icons.wallpaper, Color(0xFF2CB67D), Go.wallpaper),
     ('شاشة القفل', Icons.lock, Color(0xFF8B2CF5), Go.soon),
@@ -124,6 +127,14 @@ class Dashboard extends StatelessWidget {
                         resume(context);
                       } else if (go == Go.launcher) {
                         push(context, LauncherSettings(store: store));
+                      } else if (go == Go.themes) {
+                        push(context, Themes(store: store));
+                      } else if (go == Go.info) {
+                        push(
+                            context,
+                            Scaffold(
+                                appBar: AppBar(title: const Text('الأخبار والطقس')),
+                                body: const InfoPage()));
                       } else if (go == Go.wallpaper) {
                         push(context,
                             LauncherSettings(store: store, initialTab: 6));
