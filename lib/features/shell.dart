@@ -88,7 +88,7 @@ class _ShellState extends State<Shell> {
           builder: (context, _) {
             if (!store.onboarded) return Onboarding(store: store);
             final design = store.appliedProject;
-            final appsPage = design == null ? 1 : 2;
+            final appsPage = (design?.pages ?? 0) + 1;
             return Scaffold(
               drawer: menu(context, appsPage),
               body: Wallpaper(
@@ -98,11 +98,11 @@ class _ShellState extends State<Shell> {
                       key: ValueKey(store.applied),
                       controller: pages,
                       children: [
-                        if (design != null)
+                        for (var i = 0; i < (design?.pages ?? 0); i++)
                           GestureDetector(
                               onLongPress: () => store.apply(''),
                               behavior: HitTestBehavior.opaque,
-                              child: DesignView(project: design)),
+                              child: DesignView(project: design!, page: i)),
                         Home(openApps: () => pages.jumpToPage(appsPage)),
                         Apps(store: store),
                         const InfoPage(),

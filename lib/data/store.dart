@@ -6,7 +6,7 @@ class DesignElement {
   DesignElement(this.type,
       {this.x = 0.25, this.y = 0.35, this.size = 0.5, double? h, this.color = 0,
       this.text = '', this.turn = 0, this.opacity = 1, this.hidden = false,
-      this.locked = false, this.shadow = false})
+      this.locked = false, this.shadow = false, this.page = 0})
       : h = h ?? (const ['text', 'clock', 'date', 'battery', 'weather'].contains(type)
             ? 0.14
             : type == 'bar' ? 0.04 : size);
@@ -14,12 +14,13 @@ class DesignElement {
   double x, y, size, h, turn, opacity;
   int color;
   String text;
+  int page;
   bool hidden, locked, shadow;
 
   Map<String, dynamic> toJson() => {
         'type': type, 'x': x, 'y': y, 'size': size, 'h': h, 'color': color,
         'text': text, 'turn': turn, 'opacity': opacity, 'hidden': hidden,
-        'locked': locked, 'shadow': shadow,
+        'locked': locked, 'shadow': shadow, 'page': page,
       };
 
   static DesignElement fromJson(Map<String, dynamic> j) {
@@ -27,7 +28,7 @@ class DesignElement {
     return DesignElement(j['type'],
         x: n('x')!, y: n('y')!, size: n('size')!, h: n('h'), color: j['color'],
         text: j['text'], turn: n('turn') ?? 0, opacity: n('opacity') ?? 1,
-        hidden: j['hidden'] ?? false, locked: j['locked'] ?? false, shadow: j['shadow'] ?? false);
+        hidden: j['hidden'] ?? false, locked: j['locked'] ?? false, shadow: j['shadow'] ?? false, page: j['page'] ?? 0);
   }
 }
 
@@ -38,18 +39,21 @@ class Project {
   String name;
   DateTime updatedAt;
   final List<DesignElement> elements;
+  int pages = 1;
 
   Map<String, dynamic> toJson() => {
         'v': 3,
         'id': id,
         'name': name,
+        'pages': pages,
         'updatedAt': updatedAt.toIso8601String(),
         'elements': [for (final e in elements) e.toJson()],
       };
 
   static Project fromJson(Map<String, dynamic> j) => Project(
       j['id'], j['name'], DateTime.parse(j['updatedAt']),
-      [for (final e in j['elements'] ?? []) DesignElement.fromJson(e)]);
+      [for (final e in j['elements'] ?? []) DesignElement.fromJson(e)])
+    ..pages = j['pages'] ?? 1;
 }
 
 class Store extends ChangeNotifier {

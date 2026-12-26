@@ -52,6 +52,7 @@ class _EditorState extends State<Editor> {
   }
 
   void add(DesignElement e) => change(() {
+        e.page = page;
         items.add(e);
         sel = e;
       });
@@ -77,6 +78,18 @@ class _EditorState extends State<Editor> {
         ]),
       );
       if (id != null) add(DesignElement('app', text: id, size: 0.18));
+    } else if (type == 'icon') {
+      final i = await showDialog<int>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('اختر أيقونة'),
+          content: Wrap(children: [
+            for (var i = 0; i < iconChoices.length; i++)
+              IconButton(icon: Icon(iconChoices[i]), onPressed: () => Navigator.pop(c, i)),
+          ]),
+        ),
+      );
+      if (i != null) add(DesignElement('icon', text: '$i', size: 0.2));
     } else {
       add(DesignElement(type, size: type == 'bar' ? 0.7 : 0.5));
     }
@@ -139,12 +152,13 @@ class _EditorState extends State<Editor> {
                             subdivisions: 1,
                             interval: 24)),
                   for (final e in items)
-                    if (!e.hidden)
+                    if (!e.hidden && e.page == page)
                       Positioned(
                         key: ObjectKey(e),
                         left: e.x * w,
                         top: e.y * h,
                         child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
                           onTap: () => setState(() => sel = e),
                           onScaleStart: (_) {
                             setState(() => sel = e);
@@ -174,7 +188,7 @@ class _EditorState extends State<Editor> {
                                 border: e == sel && !preview
                                     ? Border.all(color: purple, width: 1.5)
                                     : null),
-                            child: drawElement(e, w),
+                            child: IgnorePointer(child: drawElement(e, w)),
                           ),
                         ),
                       ),
@@ -201,6 +215,15 @@ class _EditorState extends State<Editor> {
     'battery': ('بطارية', Icons.battery_full),
     'bar': ('شريط', Icons.linear_scale),
     'app': ('تطبيق', Icons.apps),
+    'line': ('خط', Icons.horizontal_rule),
+    'icon': ('أيقونة', Icons.star_outline),
+    'gradient': ('تدرج', Icons.water_drop),
+    'network': ('الشبكة', Icons.signal_cellular_alt),
+    'wifi': ('Wi-Fi', Icons.wifi),
+    'media': ('التحكم', Icons.play_arrow),
+    'newscard': ('بطاقة خبر', Icons.article),
+    'headline': ('عنوان خبر', Icons.short_text),
+    'newsimage': ('صورة خبر', Icons.photo),
   };
 
   Widget frame(String title, Widget child) => Container(
@@ -220,21 +243,108 @@ class _EditorState extends State<Editor> {
         ),
       );
 
+  static const library = [
+    ('التصميم', ['text', 'image', 'triangle', 'box', 'circle', 'line', 'icon', 'gradient', 'star', 'hexagon', 'app']),
+    ('النظام', ['clock', 'date', 'weather', 'battery', 'bar', 'network', 'wifi']),
+    ('الموسيقى', ['media']),
+    ('الأخبار', ['newscard', 'headline', 'newsimage']),
+  ];
+
   Widget libraryPanel() => frame(
         'العناصر',
         ListView(children: [
-          for (final entry in names.entries)
-            tool(entry.value.$2, entry.value.$1, () => pick(entry.key)),
-          tool(Icons.newspaper, 'أخبار', null),
-          tool(Icons.music_note, 'موسيقى', null),
-          tool(Icons.movie, 'فيديو', null),
+          for (final (title, types) in library) ...[
+            const Divider(),
+            Center(child: Text(title, style: const TextStyle(fontSize: 11, color: purple))),
+            for (final t in types)
+              tool(names[t]!.$2, names[t]!.$1, () => pick(t)),
+            if (title == 'الموسيقى') ...[
+              tool(Icons.album, 'الغلاف قريباً', null),
+              tool(Icons.title, 'الأغنية قريباً', null),
+            ],
+          ],
+          const Divider(),
+          tool(Icons.gesture, 'SVG قريباً', null),
+          tool(Icons.layers, 'مجموعة قريباً', null),
+        ]),
+      );
+
+  int page = 0;
+
+  void move(DesignElement e, int step) {
+    var i = items.indexOf(e) + step;
+    while (i >= 0 && i < items.length && items[i].page != e.page) {
+      i += step;
+    }
+    if (i < 0 || i >= items.length) return;
+    change(() {
+      items.remove(e);
+      items.insert(i, e);
+    });
+  }
+
+  Future<void> removePage() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('حذف الصفحة ${page + 1} بكل عناصرها؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() {
+      items.removeWhere((e) => e.page == page);
+      for (final e in items) {
+        if (e.page > page) e.page--;
+      }
+      widget.project.pages--;
+      if (page >= widget.project.pages) page--;
+      sel = null;
+      undoStack.clear();
+      redoStack.clear();
+    });
+    save();
+  }
+
+  Widget pageBar() => SizedBox(
+        height: 40,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          for (var i = 0; i < widget.project.pages; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: ChoiceChip(
+                  label: Text('صفحة ${i + 1}'),
+                  selected: page == i,
+                  onSelected: (_) => setState(() {
+                        page = i;
+                        sel = null;
+                      })),
+            ),
+          IconButton(
+              tooltip: 'إضافة صفحة',
+              icon: const Icon(Icons.add),
+              onPressed: () {
+                setState(() {
+                  page = widget.project.pages++;
+                  sel = null;
+                });
+                save();
+              }),
+          if (widget.project.pages > 1)
+            IconButton(
+                tooltip: 'حذف الصفحة',
+                icon: const Icon(Icons.delete_sweep),
+                onPressed: removePage),
         ]),
       );
 
   Widget layersPanel() => frame(
         'الطبقات',
         ListView(children: [
-          for (final e in items.reversed)
+          for (final e in items.reversed.where((e) => e.page == page))
             Container(
               margin: const EdgeInsets.all(3),
               decoration: BoxDecoration(
@@ -269,22 +379,10 @@ class _EditorState extends State<Editor> {
                                   : Icons.visibility,
                               size: 18)),
                       InkWell(
-                          onTap: () {
-                            final i = items.indexOf(e);
-                            if (i < items.length - 1) {
-                              change(() =>
-                                  items.insert(i + 1, items.removeAt(i)));
-                            }
-                          },
+                          onTap: () => move(e, 1),
                           child: const Icon(Icons.arrow_upward, size: 18)),
                       InkWell(
-                          onTap: () {
-                            final i = items.indexOf(e);
-                            if (i > 0) {
-                              change(() =>
-                                  items.insert(i - 1, items.removeAt(i)));
-                            }
-                          },
+                          onTap: () => move(e, -1),
                           child: const Icon(Icons.arrow_downward, size: 18)),
                     ]),
               ]),
@@ -376,6 +474,7 @@ class _EditorState extends State<Editor> {
                 tool(Icons.grid_4x4, 'الشبكة',
                     () => setState(() => grid = !grid)),
               ]),
+            if (!preview) pageBar(),
             Expanded(
               child: Directionality(
                 textDirection: TextDirection.ltr,

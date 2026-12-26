@@ -11,6 +11,33 @@ const palette = [
   Color(0xFF8B5CF6), Color(0xFF3B82F6), Color(0xFFFFC53D), Color(0xFFEF4565),
 ];
 
+const iconChoices = [
+  Icons.star, Icons.favorite, Icons.home, Icons.phone, Icons.message,
+  Icons.camera_alt, Icons.settings, Icons.music_note, Icons.bolt, Icons.pets,
+];
+
+Widget _news(Widget Function(String title, String image) build) => FutureBuilder(
+    future: SharedPreferences.getInstance(),
+    builder: (_, s) {
+      final xml = s.data?.getString('news') ?? '';
+      final item =
+          RegExp(r'<item[ >].*?</item>', dotAll: true).firstMatch(xml)?[0] ?? '';
+      final title = RegExp(r'<title>(.*?)</title>', dotAll: true)
+              .firstMatch(item)
+              ?.group(1)
+              ?.replaceAll('<![CDATA[', '')
+              .replaceAll(']]>', '') ??
+          'حدّث الأخبار من صفحة الأخبار';
+      final image = RegExp(r'url="([^"]+)"').firstMatch(item)?.group(1) ?? '';
+      return build(title.trim(), image);
+    });
+
+Widget _picture(String url) => url.isEmpty
+    ? const Icon(Icons.image)
+    : Image.network(url,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(Icons.image));
+
 const designChannel = MethodChannel('qorvex/apps');
 Future<List<Map>>? _apps;
 Future<List<Map>> installedApps() => _apps ??= designChannel
@@ -80,6 +107,64 @@ Widget drawElement(DesignElement e, double w) {
         child: Image.file(File(e.text),
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const Icon(Icons.broken_image))),
+    'line' => Center(child: Container(height: 3, color: color)),
+    'gradient' => DecoratedBox(
+        decoration: BoxDecoration(
+            boxShadow: glow,
+            gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [color, color.withAlpha(0)]))),
+    'icon' => fit(Icon(
+        iconChoices[(int.tryParse(e.text) ?? 0) % iconChoices.length],
+        color: color)),
+    'network' || 'wifi' => live((_) => FutureBuilder<String>(
+        future: designChannel
+            .invokeMethod<String>('network')
+            .then((v) => v ?? 'none'),
+        builder: (_, s) {
+          final v = s.data ?? 'none';
+          if (e.type == 'wifi') {
+            return fit(Icon(v == 'wifi' ? Icons.wifi : Icons.wifi_off,
+                color: color));
+          }
+          return fit(Text(
+              switch (v) {
+                'wifi' => 'Wi-Fi',
+                'mobile' => 'بيانات الهاتف',
+                _ => 'غير متصل'
+              },
+              style: style(24)));
+        })),
+    'media' => fit(Row(textDirection: TextDirection.ltr, children: [
+        for (final (i, key) in const [
+          (Icons.skip_previous, 'prev'),
+          (Icons.play_circle_fill, 'play'),
+          (Icons.skip_next, 'next'),
+        ])
+          IconButton(
+              icon: Icon(i, color: color, size: 36),
+              onPressed: () => designChannel.invokeMethod('media', key)),
+      ])),
+    'headline' => _news((t, _) => Text(t,
+        maxLines: 3, overflow: TextOverflow.ellipsis, style: style(16))),
+    'newsimage' => _news((_, url) => _picture(url)),
+    'newscard' => _news((t, url) => Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+            color: Colors.black54,
+            boxShadow: glow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white24)),
+        child: Row(children: [
+          Expanded(
+              child: Text(t,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: style(13))),
+          const SizedBox(width: 6),
+          AspectRatio(aspectRatio: 1, child: _picture(url)),
+        ]))),
     _ => DecoratedBox(
         decoration: ShapeDecoration(
             color: color,
@@ -101,13 +186,14 @@ Widget drawElement(DesignElement e, double w) {
 }
 
 class DesignView extends StatelessWidget {
-  const DesignView({super.key, required this.project});
+  const DesignView({super.key, required this.project, this.page = 0});
+  final int page;
   final Project project;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
       builder: (_, box) => Stack(children: [
             for (final e in project.elements)
-              if (!e.hidden)
+              if (!e.hidden && e.page == page)
                 Positioned(
                     left: e.x * box.maxWidth,
                     top: e.y * box.maxHeight,
