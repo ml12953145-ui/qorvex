@@ -31,6 +31,14 @@ class MainActivity : FlutterActivity() {
                         if (i != null) startActivity(i)
                         result.success(i != null)
                     }
+                    "pickImage" -> {
+                        picking?.success(null)
+                        picking = result
+                        startActivityForResult(
+                            Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("image/*"), 41)
+                    }
                     "homeSettings" -> {
                         startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                         result.success(null)
@@ -38,6 +46,37 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private var picking: MethodChannel.Result? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != 41) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = picking ?: return
+        picking = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result.success(null)
+            return
+        }
+        thread {
+            try {
+                // Keep a private copy so the wallpaper survives if the photo moves.
+                val file = java.io.File(filesDir, "wall_${System.currentTimeMillis()}")
+                contentResolver.openInputStream(uri)!!.use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+                filesDir.listFiles()
+                    ?.filter { it.name.startsWith("wall_") && it.name != file.name }
+                    ?.forEach { it.delete() }
+                runOnUiThread { result.success(file.absolutePath) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("image", e.message, null) }
+            }
+        }
     }
 
     private fun list(): List<Map<String, Any>> {

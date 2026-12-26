@@ -1,23 +1,36 @@
 import 'package:flutter/material.dart';
 import '../app/theme.dart';
 import '../data/store.dart';
+import '../launcher/settings_screen.dart';
+import 'editor.dart';
 import 'projects.dart';
 
-const sections = [
-  ('استوديو الشاشات', Icons.phone_android),
-  ('مكتبة العناصر', Icons.widgets),
-  ('الأيقونات', Icons.apps),
-  ('المجلدات', Icons.folder_special),
-  ('الأخبار', Icons.newspaper),
-  ('الموسيقى', Icons.music_note),
-  ('الطقس', Icons.wb_sunny),
-  ('الفيديو', Icons.movie),
-  ('الخلفيات', Icons.wallpaper),
-  ('الأنيميشن', Icons.auto_fix_high),
-  ('شاشة القفل', Icons.lock),
-  ('الصفحات', Icons.layers),
-  ('المتجر', Icons.shopping_bag),
-  ('أدوات إضافية', Icons.build),
+enum Go { editor, launcher, wallpaper, soon }
+
+const groups = [
+  ('التصميم', [
+    ('استديو الشاشة', Icons.phone_android, Color(0xFF8B2CF5), Go.editor),
+    ('النصوص', Icons.text_fields, Color(0xFF1D5BFF), Go.editor),
+    ('الأشكال', Icons.category, Color(0xFF2CB67D), Go.editor),
+    ('مكتبة العناصر', Icons.widgets, Color(0xFFEF4565), Go.soon),
+    ('الطبقات', Icons.layers, Color(0xFF00B4D8), Go.soon),
+    ('الحركة', Icons.auto_awesome_motion, Color(0xFFFF8A00), Go.soon),
+  ]),
+  ('الاستديوهات', [
+    ('الأخبار', Icons.newspaper, Color(0xFFEF4565), Go.soon),
+    ('الموسيقى', Icons.music_note, Color(0xFFE040FB), Go.soon),
+    ('الطقس', Icons.wb_sunny, Color(0xFFFFB300), Go.soon),
+    ('الفيديو', Icons.movie, Color(0xFF1D5BFF), Go.soon),
+    ('الخلفيات', Icons.wallpaper, Color(0xFF2CB67D), Go.wallpaper),
+    ('شاشة القفل', Icons.lock, Color(0xFF8B2CF5), Go.soon),
+  ]),
+  ('المشغل والمزيد', [
+    ('الأيقونات', Icons.apps, Color(0xFF00B4D8), Go.launcher),
+    ('المجلدات', Icons.folder_special, Color(0xFFFFB300), Go.launcher),
+    ('النسخ', Icons.backup, Color(0xFF2CB67D), Go.launcher),
+    ('المتجر', Icons.shopping_bag, Color(0xFFFF8A00), Go.soon),
+    ('أدوات إضافية', Icons.build, Color(0xFF7C83FD), Go.soon),
+  ]),
 ];
 
 class Dashboard extends StatelessWidget {
@@ -25,87 +38,126 @@ class Dashboard extends StatelessWidget {
   final Store store;
   final VoidCallback openProjects;
 
-  @override
-  Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    final last = store.projects.firstOrNull;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text('صمم هاتفك بالطريقة التي تحبها',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 16),
-        InkWell(
+  void push(BuildContext c, Widget page) =>
+      Navigator.push(c, MaterialPageRoute(builder: (_) => page));
+
+  Future<void> create(BuildContext context) async {
+    final name = await askName(context);
+    if (name == null) return;
+    await store.create(name);
+    if (context.mounted) {
+      push(context, Editor(store: store, project: store.projects.first));
+    }
+  }
+
+  void resume(BuildContext context) {
+    if (store.projects.isEmpty) {
+      create(context);
+    } else {
+      push(context, Editor(store: store, project: store.projects.first));
+    }
+  }
+
+  Widget hero(IconData icon, String title, String subtitle, Color color,
+          VoidCallback onTap) =>
+      Expanded(
+        child: InkWell(
           borderRadius: BorderRadius.circular(22),
-          onTap: () async {
-            final n = await askName(context);
-            if (n != null) await store.create(n);
-          },
+          onTap: onTap,
           child: Ink(
-            padding: const EdgeInsets.all(22),
+            height: 132,
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [violet, blue]),
               borderRadius: BorderRadius.circular(22),
-              boxShadow: [BoxShadow(color: violet.withAlpha(120), blurRadius: 24)],
+              gradient: LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [color, color.withAlpha(90)]),
             ),
-            child: const Row(children: [
-              Icon(Icons.palette, size: 34),
-              SizedBox(width: 14),
-              Text('إنشاء تصميم جديد',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            ]),
+            child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 34),
+                  const SizedBox(height: 8),
+                  Text(title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text(subtitle,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 10)),
+                ]),
           ),
         ),
-        const SizedBox(height: 14),
-        Container(
-          decoration: glass(accent),
-          child: Material(
-            type: MaterialType.transparency,
-            child: ListTile(
-              title: Text(last?.name ?? 'لا توجد تصميمات بعد'),
-              subtitle: Text(last == null
-                  ? 'أنشئ أول تصميم من الزر أعلاه'
-                  : 'تصميمك الأخير'),
-              trailing: last == null
-                  ? null
-                  : TextButton(
-                      onPressed: openProjects, child: const Text('عرض')),
+      );
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          Row(children: [
+            hero(Icons.palette, 'استديو الإبداع', 'إنشاء تصميم جديد', violet,
+                () => create(context)),
+            const SizedBox(width: 8),
+            hero(Icons.folder, 'تصميماتي', 'المحفوظة', blue, openProjects),
+            const SizedBox(width: 8),
+            hero(Icons.edit, 'تعديل مشروع', 'آخر تصميم',
+                const Color(0xFFC98A00), () => resume(context)),
+          ]),
+          for (final (title, items) in groups) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+              child: Text(title,
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.bold, color: gold)),
             ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        const Text('أقسام التطبيق (قريباً)', style: TextStyle(fontSize: 18)),
-        const SizedBox(height: 10),
-        GridView.count(
-          crossAxisCount: MediaQuery.sizeOf(context).width < 340 ? 3 : 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 0.82,
-          children: [
-            for (final (label, icon) in sections)
-              Opacity(
-                opacity: 0.45,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: glass(accent),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(icon, color: gold, size: 28),
-                      const SizedBox(height: 6),
+            GridView.count(
+              crossAxisCount: 4,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              childAspectRatio: 0.72,
+              children: [
+                for (final (label, icon, color, go) in items)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () {
+                      if (go == Go.editor) {
+                        resume(context);
+                      } else if (go == Go.launcher) {
+                        push(context, LauncherSettings(store: store));
+                      } else if (go == Go.wallpaper) {
+                        push(context,
+                            LauncherSettings(store: store, initialTab: 6));
+                      } else {
+                        ScaffoldMessenger.of(context)
+                          ..clearSnackBars()
+                          ..showSnackBar(SnackBar(
+                              content: Text('قسم $label لم يُبنَ بعد')));
+                      }
+                    },
+                    child: Column(children: [
+                      Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          color: color.withAlpha(go == Go.soon ? 45 : 90),
+                          border: Border.all(color: color.withAlpha(160)),
+                        ),
+                        child: Icon(icon, size: 28),
+                      ),
+                      const SizedBox(height: 4),
                       Text(label,
                           textAlign: TextAlign.center,
-                          maxLines: 2,
+                          maxLines: 1,
                           style: const TextStyle(fontSize: 11)),
-                    ],
+                      if (go == Go.soon)
+                        const Text('قريباً',
+                            style: TextStyle(fontSize: 9, color: Colors.grey)),
+                    ]),
                   ),
-                ),
-              ),
+              ],
+            ),
           ],
-        ),
-      ],
-    );
-  }
+        ],
+      );
 }

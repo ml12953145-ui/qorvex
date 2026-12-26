@@ -5,9 +5,11 @@ import '../app/theme.dart';
 import '../data/store.dart';
 import 'config.dart';
 import 'icon.dart';
+import 'wallpaper.dart';
 
 class LauncherSettings extends StatefulWidget {
-  const LauncherSettings({super.key, required this.store});
+  const LauncherSettings({super.key, required this.store, this.initialTab = 0});
+  final int initialTab;
   final Store store;
   @override
   State<LauncherSettings> createState() => _LauncherSettingsState();
@@ -20,10 +22,11 @@ const tabs = [
   (Icons.palette, 'المظهر'),
   (Icons.backup, 'النسخ'),
   (Icons.auto_fix_high, 'الترتيب'),
+  (Icons.wallpaper, 'الخلفية'),
 ];
 
 class _LauncherSettingsState extends State<LauncherSettings> {
-  int tab = 0;
+  late int tab = widget.initialTab;
   Store get store => widget.store;
 
   Widget choices(String title, List<(String, int)> options, int value,
@@ -118,12 +121,8 @@ class _LauncherSettingsState extends State<LauncherSettings> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(44),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [accent.withAlpha(90), ink])),
+                child: Wallpaper(
+                  fallback: [accent.withAlpha(90), ink],
                   child: screen(docked),
                 ),
               ),
@@ -334,6 +333,54 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                   title: const Text('مسح سجل الاستخدام'),
                   onTap: launcher.clearUses,
                 ),
+              ],
+              [
+                ListTile(
+                  leading: const Icon(Icons.photo),
+                  title: const Text('اختيار صورة من الهاتف'),
+                  onTap: () async {
+                    try {
+                      final path = await const MethodChannel('qorvex/apps')
+                          .invokeMethod<String>('pickImage');
+                      if (path != null) {
+                        await launcher.change(() {
+                          launcher.wallPath = path;
+                          launcher.wallpaper = -1;
+                        });
+                      }
+                    } catch (_) {
+                      if (context.mounted) say(context, 'تعذر فتح الصورة');
+                    }
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Wrap(spacing: 10, runSpacing: 10, children: [
+                    for (var i = 0; i <= gradients.length; i++)
+                      GestureDetector(
+                        onTap: () =>
+                            launcher.change(() => launcher.wallpaper = i),
+                        child: Container(
+                          width: 44,
+                          height: 70,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            gradient: i == 0 ? null : gradientOf(gradients[i - 1]),
+                            border: Border.all(
+                                color: launcher.wallpaper == i
+                                    ? gold
+                                    : Colors.white24,
+                                width: 2),
+                          ),
+                          child: i == 0 ? const Icon(Icons.block) : null,
+                        ),
+                      ),
+                  ]),
+                ),
+                slide('التعتيم', launcher.dim, 0, 0.8, (v) => launcher.dim = v),
+                if (launcher.wallpaper == -1)
+                  slide('الضبابية', launcher.blur, 0, 15,
+                      (v) => launcher.blur = v),
               ],
             ];
             return SafeArea(

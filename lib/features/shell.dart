@@ -5,6 +5,7 @@ import 'apps.dart';
 import 'dashboard.dart';
 import 'projects.dart';
 import '../launcher/settings_screen.dart';
+import '../launcher/wallpaper.dart';
 
 class Shell extends StatefulWidget {
   const Shell({super.key, required this.store});
@@ -35,7 +36,7 @@ class _ShellState extends State<Shell> {
           ],
         ),
         body: [
-          Apps(store: s),
+          Wallpaper(child: Apps(store: s)),
           Dashboard(store: s, openProjects: () => setState(() => tab = 2)),
           Projects(store: s),
         ][tab],
