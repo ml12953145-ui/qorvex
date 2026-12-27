@@ -98,6 +98,20 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + call.arguments)))
                         result.success(null)
                     }
+                    "location" -> {
+                        locating?.success(null)
+                        locating = result
+                        requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), 42)
+                    }
+                    "isDefault" -> {
+                        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        val found = packageManager.resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                        result.success(found?.activityInfo?.packageName == packageName)
+                    }
+                    "systemSettings" -> {
+                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                        result.success(null)
+                    }
                     "homeSettings" -> {
                         startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                         result.success(null)
@@ -169,6 +183,39 @@ class MainActivity : FlutterActivity() {
         } catch (e: SecurityException) {
         }
         return info
+    }
+
+    private var locating: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 42) return
+        val result = locating ?: return
+        locating = null
+        if (grantResults.firstOrNull() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            result.success(null)
+            return
+        }
+        thread {
+            var found: Map<String, Any>? = null
+            try {
+                val manager = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+                val place = manager.getProviders(true)
+                    .mapNotNull { manager.getLastKnownLocation(it) }
+                    .maxByOrNull { it.time }
+                if (place != null) {
+                    val city = try {
+                        @Suppress("DEPRECATION")
+                        android.location.Geocoder(this, java.util.Locale("ar"))
+                            .getFromLocation(place.latitude, place.longitude, 1)
+                            ?.firstOrNull()?.locality
+                    } catch (e: java.io.IOException) { null }
+                    found = mapOf("lat" to place.latitude, "lon" to place.longitude, "city" to (city ?: "موقعي"))
+                }
+            } catch (e: SecurityException) {
+            }
+            runOnUiThread { result.success(found) }
+        }
     }
 
     private fun list(): List<Map<String, Any>> {

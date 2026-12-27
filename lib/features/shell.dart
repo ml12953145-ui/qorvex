@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/store.dart';
 import '../launcher/home.dart';
+import '../launcher/menu_settings.dart';
 import '../launcher/settings_screen.dart';
 import '../launcher/themes.dart';
 import '../launcher/wallpaper.dart';
@@ -74,7 +75,7 @@ class _ShellState extends State<Shell> {
           item(Icons.newspaper, 'News Studio', null),
           item(Icons.extension, 'الإضافات', null),
           item(Icons.settings, 'الإعدادات المتقدمة',
-              () => push(context, LauncherSettings(store: store))),
+              () => push(context, MainSettings(store: store))),
         ]),
       ),
     );

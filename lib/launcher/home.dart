@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../studio/render.dart';
 import 'config.dart';
+import '../studios/info.dart';
 import 'media.dart';
 
 BoxDecoration frost([double r = 22]) => BoxDecoration(
@@ -84,6 +85,65 @@ class _HomeState extends State<Home> {
       apps = list;
     });
     await homeData.load(list);
+    if (widget.index == 0) {
+      await refreshWeather(p);
+      await askDefault(p);
+    }
+  }
+
+  Future<void> refreshWeather(SharedPreferences p) async {
+    final lat = p.getDouble('lat'), lon = p.getDouble('lon');
+    if (lat == null || lon == null) return;
+    try {
+      final body = await fetch(Uri.https('api.open-meteo.com', '/v1/forecast', {
+        'latitude': '$lat',
+        'longitude': '$lon',
+        'current': 'temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code',
+        'daily': 'weather_code,temperature_2m_max,temperature_2m_min',
+        'timezone': 'auto',
+        'forecast_days': '5',
+      }));
+      await p.setString('weather', body);
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> askDefault(SharedPreferences p) async {
+    if (p.getBool('noDefaultPrompt') ?? false) return;
+    try {
+      final isDefault = await designChannel.invokeMethod<bool>('isDefault');
+      if (isDefault != false || !mounted) return;
+    } catch (_) {
+      return;
+    }
+    await showModalBottomSheet(
+      context: context,
+      builder: (c) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('هاتفك يمثل مظهرك', style: TextStyle(fontSize: 22)),
+          const SizedBox(height: 10),
+          const Text('عيّن QORVEX كمشغل افتراضي لتستمتع بالخلفيات والسمات.',
+              textAlign: TextAlign.center),
+          const SizedBox(height: 20),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            OutlinedButton(onPressed: () => Navigator.pop(c), child: const Text('لاحقاً')),
+            FilledButton(
+                onPressed: () {
+                  Navigator.pop(c);
+                  designChannel.invokeMethod('homeSettings');
+                },
+                child: const Text('تعيين كافتراضي')),
+          ]),
+          TextButton(
+              onPressed: () {
+                p.setBool('noDefaultPrompt', true);
+                Navigator.pop(c);
+              },
+              child: const Text('عدم الإظهار مرة أخرى')),
+        ]),
+      ),
+    );
   }
 
   Map? find(String id) => apps.where((a) => a['package'] == id).firstOrNull;
