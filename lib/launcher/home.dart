@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../studio/render.dart';
+import '../core.dart';
 import 'config.dart';
 import '../studios/info.dart';
 import 'media.dart';

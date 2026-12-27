@@ -15,6 +15,7 @@ const gradients = <List<Color>>[
   [Color(0xFF5C6B8A), Color(0xFF1A2233)],
   [Color(0xFF2E2E36), Color(0xFF0B0B0E)],
   [Color(0xFF1A0F3D), Color(0xFF000008)],
+  [Color(0xFF9AA2B1), Color(0xFF596070)],
 ];
 
 LinearGradient gradientOf(List<Color> colors) => LinearGradient(

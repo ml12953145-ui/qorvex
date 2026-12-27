@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'projects.dart';
+import '../core.dart';
 import '../data/store.dart';
 import '../launcher/config.dart';
 import '../launcher/icon.dart';
@@ -120,6 +120,28 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         },
       );
 
+  List<Map> get topApps {
+    final uses = launcher.uses;
+    int total(String id) => (uses[id] ?? const <int>[]).fold(0, (a, b) => a + b);
+    final ids = uses.keys.toList()..sort((a, b) => total(b).compareTo(total(a)));
+    return byIds(ids).take(columns).toList();
+  }
+
+  Widget drawer(int count, Widget Function(int) item) {
+    if (!launcher.horizontal) {
+      return GridView.builder(
+          gridDelegate: grid, itemCount: count, itemBuilder: (_, i) => item(i));
+    }
+    final per = columns * 4;
+    return PageView.builder(
+      itemCount: (count / per).ceil(),
+      itemBuilder: (_, p) => GridView.builder(
+          gridDelegate: grid,
+          itemCount: (count - p * per).clamp(0, per),
+          itemBuilder: (_, i) => item(p * per + i)),
+    );
+  }
+
   SliverGridDelegate get grid => SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: columns, mainAxisExtent: size + 40);
 
@@ -221,6 +243,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       Padding(
         padding: const EdgeInsets.all(12),
         child: TextField(
+          autofocus: launcher.keyboard,
           onChanged: (v) => setState(() => query = v),
           decoration: InputDecoration(
             hintText: 'ابحث عن تطبيق',
@@ -240,11 +263,15 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       ),
       if (message != null)
         Padding(padding: const EdgeInsets.all(24), child: Text(message!)),
+      if (launcher.topUsed && !searching)
+        SizedBox(
+          height: size + 40,
+          child: Row(children: [
+            for (final a in topApps) Expanded(child: appTile(a)),
+          ]),
+        ),
       Expanded(
-        child: GridView.builder(
-          gridDelegate: grid,
-          itemCount: names.length + shown.length,
-          itemBuilder: (_, i) {
+        child: drawer(names.length + shown.length, (i) {
             if (i >= names.length) return appTile(shown[i - names.length]);
             final name = names[i];
             return tile(
@@ -264,8 +291,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
               onTap: () => openFolder(name),
               onLongPress: () => openFolder(name),
             );
-          },
-        ),
+        }),
       ),
       if (docked.isNotEmpty)
         Container(

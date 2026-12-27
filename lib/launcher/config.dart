@@ -13,6 +13,8 @@ class LauncherConfig extends ChangeNotifier {
   List<String> dock = [], hidden = [];
   Map<String, List<String>> folders = {};
   List<Map> apps = [];
+  bool keyboard = false, topUsed = false, horizontal = false;
+  int font = 0;
   int wallpaper = 0;
   String wallPath = '';
   double dim = 0.2, blur = 0;
@@ -44,7 +46,8 @@ class LauncherConfig extends ChangeNotifier {
         'folderColumns': folderColumns, 'shape': shape,
         'radius': radius, 'border': border, 'glow': glow, 'inset': inset,
         'backdrop': backdrop, 'borderColor': borderColor,
-        'smartDock': smartDock, 'wallpaper': wallpaper, 'wallPath': wallPath,
+        'smartDock': smartDock, 'keyboard': keyboard, 'topUsed': topUsed,
+        'horizontal': horizontal, 'font': font, 'wallpaper': wallpaper, 'wallPath': wallPath,
         'dim': dim, 'blur': blur, 'dock': dock, 'hidden': hidden, 'folders': folders,
       });
 
@@ -63,7 +66,11 @@ class LauncherConfig extends ChangeNotifier {
     labels = j['labels'] ?? true;
     dockOn = j['dockOn'] ?? true;
     smartDock = j['smartDock'] ?? false;
-    wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 10);
+    keyboard = j['keyboard'] ?? false;
+    topUsed = j['topUsed'] ?? false;
+    horizontal = j['horizontal'] ?? false;
+    font = ((j['font'] ?? 0) as int).clamp(0, 2);
+    wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 11);
     wallPath = j['wallPath'] ?? '';
     dim = ((j['dim'] ?? 0.2) as num).toDouble().clamp(0, 0.8);
     blur = ((j['blur'] ?? 0) as num).toDouble().clamp(0, 15);

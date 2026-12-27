@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app/theme.dart';
-import '../features/projects.dart';
+import '../core.dart';
 
 Future<String> fetch(Uri url) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);

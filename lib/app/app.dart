@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import '../data/store.dart';
 import '../features/shell.dart';
+import '../launcher/config.dart';
 import 'theme.dart';
+
+const fonts = [('الأساسي', null), ('كلاسيكي', 'serif'), ('آلي', 'monospace')];
 
 class QorvexApp extends StatelessWidget {
   const QorvexApp({super.key, required this.store});
@@ -10,15 +13,19 @@ class QorvexApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: store,
-        builder: (_, __) => MaterialApp(
-          title: appName,
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(accents[store.accent]),
-          locale: const Locale('ar'),
-          supportedLocales: const [Locale('ar')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: Shell(store: store),
-        ),
+        listenable: Listenable.merge([store, launcher]),
+        builder: (_, __) {
+          final base = buildTheme(accents[store.accent]);
+          return MaterialApp(
+            title: appName,
+            debugShowCheckedModeBanner: false,
+            theme: base.copyWith(
+                textTheme: base.textTheme.apply(fontFamily: fonts[launcher.font].$2)),
+            locale: const Locale('ar'),
+            supportedLocales: const [Locale('ar')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: Shell(store: store),
+          );
+        },
       );
 }

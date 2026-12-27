@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import '../studio/render.dart';
+import '../core.dart';
 
 final badges = ValueNotifier<Set<String>>({});
 
@@ -88,10 +88,6 @@ class _MediaCardState extends State<MediaCard> {
         LinearProgressIndicator(
             value: ((info['position'] ?? 0) / duration).clamp(0.0, 1.0),
             color: Colors.white),
-      if (info['access'] == false)
-        TextButton(
-            onPressed: () => designChannel.invokeMethod('mediaSettings'),
-            child: const Text('فعّل الإذن لعرض اسم الأغنية وصورتها')),
     ]);
   }
 }
