@@ -69,7 +69,7 @@ class Store extends ChangeNotifier {
     final p = await SharedPreferences.getInstance();
     accent = (p.getInt('accent') ?? 0).clamp(0, 2);
     applied = p.getString('applied') ?? '';
-    onboarded = p.getBool('onboarded') ?? false;
+    onboarded = p.getBool('setup_v2') ?? false;
     final raw = p.getString('projects');
     if (raw == null) return;
     try {
@@ -119,7 +119,7 @@ class Store extends ChangeNotifier {
     onboarded = true;
     notifyListeners();
     final p = await SharedPreferences.getInstance();
-    await p.setBool('onboarded', true);
+    await p.setBool('setup_v2', true);
   }
 
   Future<void> setAccent(int i) {

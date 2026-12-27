@@ -76,6 +76,28 @@ class MainActivity : FlutterActivity() {
                             else -> "mobile"
                         })
                     }
+                    "nowPlaying" -> result.success(nowPlaying())
+                    "mediaSettings" -> {
+                        startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                        result.success(null)
+                    }
+                    "openMusic" -> {
+                        try {
+                            startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e: android.content.ActivityNotFoundException) {
+                        }
+                        result.success(null)
+                    }
+                    "appInfo" -> {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:" + call.arguments)))
+                        result.success(null)
+                    }
+                    "uninstall" -> {
+                        startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + call.arguments)))
+                        result.success(null)
+                    }
                     "homeSettings" -> {
                         startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                         result.success(null)
@@ -115,6 +137,38 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.error("image", e.message, null) }
             }
         }
+    }
+
+    private fun nowPlaying(): Map<String, Any?> {
+        val allowed = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+            ?.contains(packageName) == true
+        if (!allowed) return mapOf("access" to false)
+        val badges = try {
+            MediaListener.instance?.activeNotifications
+                ?.filter { it.isClearable }?.map { it.packageName }?.distinct()
+        } catch (e: SecurityException) { null } ?: emptyList<String>()
+        val info = mutableMapOf<String, Any?>("access" to true, "badges" to badges)
+        try {
+            val manager = getSystemService(MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+            val sessions = manager.getActiveSessions(android.content.ComponentName(this, MediaListener::class.java))
+            val playing = android.media.session.PlaybackState.STATE_PLAYING
+            val session = sessions.firstOrNull { it.playbackState?.state == playing } ?: sessions.firstOrNull()
+            val data = session?.metadata ?: return info
+            info["title"] = data.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
+            info["artist"] = data.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)
+            info["duration"] = data.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION)
+            info["position"] = session.playbackState?.position ?: 0L
+            info["playing"] = session.playbackState?.state == playing
+            val art = data.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: data.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART)
+            if (art != null) {
+                val out = ByteArrayOutputStream()
+                Bitmap.createScaledBitmap(art, 160, 160, true).compress(Bitmap.CompressFormat.PNG, 100, out)
+                info["art"] = out.toByteArray()
+            }
+        } catch (e: SecurityException) {
+        }
+        return info
     }
 
     private fun list(): List<Map<String, Any>> {

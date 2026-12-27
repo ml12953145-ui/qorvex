@@ -4,19 +4,56 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../studio/render.dart';
 import 'config.dart';
+import 'media.dart';
 
 BoxDecoration frost([double r = 22]) => BoxDecoration(
     color: Colors.black.withAlpha(140),
     borderRadius: BorderRadius.circular(r),
     border: Border.all(color: Colors.white24));
 
-const gray = ColorFilter.matrix([
-  .33, .59, .11, 0, 0, .33, .59, .11, 0, 0,
-  .33, .59, .11, 0, 0, 0, 0, 0, 1, 0,
-]);
+
+
+final homeData = HomeData();
+
+class HomeData extends ChangeNotifier {
+  List<List<String>> pages = [[]];
+  bool loaded = false;
+  static int slots(int page) => page == 0 ? 8 : 20;
+
+  List<String> page(int i) => [
+        for (var s = 0; s < slots(i); s++)
+          s < pages[i].length ? pages[i][s] : ''
+      ];
+
+  Future<void> load(List<Map> apps) async {
+    if (loaded) return;
+    final p = await SharedPreferences.getInstance();
+    try {
+      final raw = p.getString('homepages');
+      if (raw != null) {
+        pages = [for (final l in jsonDecode(raw)) List<String>.from(l)];
+      } else {
+        pages = [
+          p.getStringList('home') ??
+              [for (final a in apps.take(8)) a['package'] as String]
+        ];
+      }
+    } catch (_) {}
+    loaded = apps.isNotEmpty;
+    notifyListeners();
+  }
+
+  Future<void> change(VoidCallback f) async {
+    f();
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setString('homepages', jsonEncode(pages));
+  }
+}
 
 class Home extends StatefulWidget {
-  const Home({super.key, required this.openApps});
+  const Home({super.key, required this.openApps, this.index = 0});
+  final int index;
   final VoidCallback openApps;
   @override
   State<Home> createState() => _HomeState();
@@ -24,8 +61,9 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   List<Map> apps = [];
-  List<String> favorites = [];
   SharedPreferences? prefs;
+  Offset? down;
+  bool dragging = false;
 
   @override
   void initState() {
@@ -44,24 +82,11 @@ class _HomeState extends State<Home> {
     setState(() {
       prefs = p;
       apps = list;
-      favorites = p.getStringList('home') ?? [];
     });
+    await homeData.load(list);
   }
 
   Map? find(String id) => apps.where((a) => a['package'] == id).firstOrNull;
-
-  List<Map?> get grid {
-    final chosen = [
-      for (var i = 0; i < 8; i++)
-        i < favorites.length ? find(favorites[i]) : null
-    ];
-    if (favorites.isEmpty) {
-      for (var i = 0; i < 8 && i < apps.length; i++) {
-        chosen[i] = apps[i];
-      }
-    }
-    return chosen;
-  }
 
   List<Map> get dock {
     final own = [for (final id in launcher.shownDock) find(id)].nonNulls;
@@ -72,7 +97,13 @@ class _HomeState extends State<Home> {
     ].nonNulls.toList();
   }
 
-  Future<void> replace(int slot) async {
+  void set(int slot, String id) => homeData.change(() {
+        final list = homeData.page(widget.index);
+        list[slot] = id;
+        homeData.pages[widget.index] = list;
+      });
+
+  Future<void> pick(int slot) async {
     final id = await showModalBottomSheet<String>(
       context: context,
       builder: (c) => ListView(children: [
@@ -82,26 +113,119 @@ class _HomeState extends State<Home> {
               onTap: () => Navigator.pop(c, a['package'] as String)),
       ]),
     );
-    if (id == null) return;
-    final next = [for (final a in grid) a?['package'] as String? ?? ''];
-    next[slot] = id;
-    setState(() => favorites = next);
-    await prefs?.setStringList('home', next);
+    if (id != null) set(slot, id);
   }
 
-  Widget icon(Map a, {bool label = true, VoidCallback? long}) => InkWell(
+  void options(int slot, String id) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) {
+        Widget item(IconData i, String t, VoidCallback f) => ListTile(
+            leading: Icon(i),
+            title: Text(t),
+            onTap: () {
+              Navigator.pop(c);
+              f();
+            });
+        final docked = launcher.dock.contains(id);
+        return SafeArea(
+          child: ListView(shrinkWrap: true, children: [
+            item(Icons.swap_horiz, 'استبدال', () => pick(slot)),
+            item(Icons.remove_circle_outline, 'إزالة من الشاشة',
+                () => set(slot, '')),
+            item(
+                Icons.dock,
+                docked ? 'إزالة من الشريط' : 'إضافة للشريط',
+                () => launcher.change(() => docked
+                    ? launcher.dock.remove(id)
+                    : launcher.dock.add(id))),
+            item(Icons.arrow_forward, 'نقل لصفحة أخرى', () {
+              homeData.change(() {
+                var target = -1;
+                for (var p = 0; p < homeData.pages.length; p++) {
+                  if (p != widget.index && homeData.page(p).contains('')) {
+                    target = p;
+                    break;
+                  }
+                }
+                if (target < 0) {
+                  homeData.pages.add([]);
+                  target = homeData.pages.length - 1;
+                }
+                final to = homeData.page(target);
+                to[to.indexOf('')] = id;
+                final from = homeData.page(widget.index)..[slot] = '';
+                homeData.pages[target] = to;
+                homeData.pages[widget.index] = from;
+              });
+            }),
+            item(Icons.add_box_outlined, 'إضافة صفحة',
+                () => homeData.change(() => homeData.pages.add([]))),
+            if (widget.index > 0)
+              item(
+                  Icons.delete_sweep,
+                  'حذف هذه الصفحة',
+                  () => homeData
+                      .change(() => homeData.pages.removeAt(widget.index))),
+            item(Icons.info_outline, 'معلومات التطبيق',
+                () => designChannel.invokeMethod('appInfo', id)),
+            item(Icons.delete_outline, 'إلغاء التثبيت',
+                () => designChannel.invokeMethod('uninstall', id)),
+          ]),
+        );
+      },
+    );
+  }
+
+  Widget slot(int i, String id) {
+    final a = find(id);
+    return DragTarget<int>(
+      onAcceptWithDetails: (d) {
+        // A long press released in place opens the menu; a drag swaps.
+        if (d.data == i) {
+          options(i, id);
+          return;
+        }
+        homeData.change(() {
+          final list = homeData.page(widget.index);
+          final moved = list[d.data];
+          list[d.data] = list[i];
+          list[i] = moved;
+          homeData.pages[widget.index] = list;
+        });
+      },
+      builder: (_, over, __) {
+        if (a == null) {
+          return IconButton(
+              icon: Icon(Icons.add,
+                  color: over.isEmpty ? Colors.white12 : Colors.white),
+              onPressed: () => pick(i));
+        }
+        return LongPressDraggable<int>(
+          data: i,
+          onDragStarted: () => dragging = true,
+          feedback: Material(
+              type: MaterialType.transparency,
+              child: icon(a, label: false)),
+          childWhenDragging: Opacity(opacity: 0.3, child: icon(a)),
+          child: icon(a),
+        );
+      },
+    );
+  }
+
+  Widget icon(Map a, {bool label = true}) => InkWell(
         onTap: () => designChannel.invokeMethod('launch', a['package']),
-        onLongPress: long,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 58,
-            height: 58,
-            padding: const EdgeInsets.all(9),
-            decoration: frost(18),
-            child: ColorFiltered(
-                colorFilter: gray,
-                child: Image.memory(a['icon'] as Uint8List,
-                    gaplessPlayback: true)),
+          ValueListenableBuilder(
+            valueListenable: badges,
+            builder: (_, set, child) => Badge(
+                isLabelVisible: set.contains(a['package']),
+                smallSize: 11,
+                child: child),
+            child: Image.memory(a['icon'] as Uint8List,
+                width: 54, height: 54, gaplessPlayback: true),
           ),
           if (label)
             Text(a['name'] as String,
@@ -126,10 +250,6 @@ class _HomeState extends State<Home> {
     ]));
   }
 
-  Widget media(IconData i, String key) => IconButton(
-      icon: Icon(i, size: 30),
-      onPressed: () => designChannel.invokeMethod('media', key));
-
   Widget card(Widget child) => Expanded(
       child: Container(
           height: 104,
@@ -137,98 +257,95 @@ class _HomeState extends State<Home> {
           decoration: frost(),
           child: child));
 
+  Widget header(BuildContext context) => Column(children: [
+        Row(children: [
+          card(StreamBuilder(
+              stream: Stream.periodic(const Duration(seconds: 5)),
+              builder: (c, _) {
+                final now = DateTime.now();
+                return FittedBox(
+                    child: Column(children: [
+                  Text(
+                      '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                      style: const TextStyle(fontSize: 46, fontWeight: FontWeight.bold)),
+                  Text(MaterialLocalizations.of(c).formatMediumDate(now)),
+                ]));
+              })),
+          const SizedBox(width: 10),
+          card(weather()),
+        ]),
+        const SizedBox(height: 50),
+        Container(decoration: frost(), padding: const EdgeInsets.all(8), child: const MediaCard()),
+        const SizedBox(height: 10),
+        Container(
+          decoration: frost(30),
+          child: TextField(
+            textInputAction: TextInputAction.search,
+            onSubmitted: (q) => designChannel.invokeMethod('openUrl',
+                Uri.https('www.google.com', '/search', {'q': q}).toString()),
+            decoration: InputDecoration(
+                border: InputBorder.none,
+                hintText: 'البحث هنا...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                    icon: const Icon(Icons.menu),
+                    onPressed: () => Scaffold.of(context).openDrawer())),
+          ),
+        ),
+        const SizedBox(height: 14),
+      ]);
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: launcher,
-        builder: (context, _) => Column(children: [
-          Expanded(
-            child: ListView(padding: const EdgeInsets.all(14), children: [
-              Row(children: [
-                card(StreamBuilder(
-                    stream: Stream.periodic(const Duration(seconds: 5)),
-                    builder: (c, _) {
-                      final now = DateTime.now();
-                      return FittedBox(
-                          child: Column(children: [
-                        Text(
-                            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-                            style: const TextStyle(
-                                fontSize: 46, fontWeight: FontWeight.bold)),
-                        Text(MaterialLocalizations.of(c).formatMediumDate(now)),
-                      ]));
-                    })),
-                const SizedBox(width: 10),
-                card(weather()),
-              ]),
-              const SizedBox(height: 90),
-              Container(
-                decoration: frost(),
-                padding: const EdgeInsets.all(8),
-                child: Row(children: [
-                  const CircleAvatar(
-                      radius: 30,
-                      backgroundColor: Colors.black,
-                      child: Icon(Icons.music_note, color: Colors.white)),
-                  Expanded(
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            media(Icons.skip_previous, 'prev'),
-                            media(Icons.play_circle_fill, 'play'),
-                            media(Icons.skip_next, 'next'),
-                          ]),
-                    ),
+        listenable: Listenable.merge([launcher, homeData]),
+        builder: (context, _) {
+          if (widget.index >= homeData.pages.length) return const SizedBox();
+          final ids = homeData.page(widget.index);
+          return Listener(
+            // Swipe up opens the app drawer.
+            onPointerDown: (e) {
+              down = e.position;
+              dragging = false;
+            },
+            onPointerUp: (e) {
+              final d = e.position - (down ?? e.position);
+              if (!dragging && d.dy < -140 && d.dx.abs() < 80) widget.openApps();
+            },
+            child: Column(children: [
+              Expanded(
+                child: ListView(padding: const EdgeInsets.all(14), children: [
+                  if (widget.index == 0) header(context),
+                  GridView.count(
+                    crossAxisCount: 4,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    childAspectRatio: 0.85,
+                    children: [for (final (i, id) in ids.indexed) slot(i, id)],
                   ),
                 ]),
               ),
-              const SizedBox(height: 10),
-              Container(
-                decoration: frost(30),
-                child: TextField(
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (q) => designChannel.invokeMethod('openUrl',
-                      Uri.https('www.google.com', '/search', {'q': q}).toString()),
-                  decoration: InputDecoration(
-                      border: InputBorder.none,
-                      hintText: 'البحث هنا...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: IconButton(
-                          icon: const Icon(Icons.menu),
-                          onPressed: () => Scaffold.of(context).openDrawer())),
-                ),
-              ),
-              const SizedBox(height: 14),
-              GridView.count(
-                crossAxisCount: 4,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 0.85,
-                children: [
-                  for (final (i, a) in grid.indexed)
-                    a == null
-                        ? IconButton(
-                            icon: const Icon(Icons.add),
-                            onPressed: () => replace(i))
-                        : icon(a, long: () => replace(i)),
-                ],
-              ),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (var p = 0; p < homeData.pages.length; p++)
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: CircleAvatar(
+                        radius: 3.5,
+                        backgroundColor: p == widget.index ? Colors.white : Colors.white30),
+                  ),
+              ]),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                   for (final (i, a) in dock.indexed) ...[
                     if (i == 2) allApps(),
                     icon(a, label: false),
                   ],
                   if (dock.length < 3) allApps(),
                 ]),
-          ),
-        ]),
+              ),
+            ]),
+          );
+        },
       );
 
   Widget allApps() => InkWell(

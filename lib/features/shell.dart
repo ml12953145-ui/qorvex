@@ -51,7 +51,7 @@ class _ShellState extends State<Shell> {
               leading: Icon(Icons.diamond_outlined, size: 34),
               title: Text('QORVEX LAUNCHER'),
               subtitle: Text('More Than a Launcher')),
-          item(Icons.home, 'الشاشة الرئيسية', () => pages.jumpToPage(appsPage - 1)),
+          item(Icons.home, 'الشاشة الرئيسية', () => pages.jumpToPage(appsPage - homeData.pages.length)),
           item(Icons.grid_view, 'جميع التطبيقات', () => pages.jumpToPage(appsPage)),
           item(Icons.palette, 'الثيمات والمظاهر',
               () => push(context, Themes(store: store))),
@@ -84,11 +84,12 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) => PopScope(
         canPop: false,
         child: ListenableBuilder(
-          listenable: store,
+          listenable: Listenable.merge([store, homeData]),
           builder: (context, _) {
             if (!store.onboarded) return Onboarding(store: store);
             final design = store.appliedProject;
-            final appsPage = (design?.pages ?? 0) + 1;
+            final homes = homeData.pages.length;
+            final appsPage = (design?.pages ?? 0) + homes;
             return Scaffold(
               drawer: menu(context, appsPage),
               body: Wallpaper(
@@ -103,7 +104,8 @@ class _ShellState extends State<Shell> {
                               onLongPress: () => store.apply(''),
                               behavior: HitTestBehavior.opaque,
                               child: DesignView(project: design!, page: i)),
-                        Home(openApps: () => pages.jumpToPage(appsPage)),
+                        for (var h = 0; h < homes; h++)
+                          Home(index: h, openApps: () => pages.jumpToPage(appsPage)),
                         Apps(store: store),
                         const InfoPage(),
                       ]),
