@@ -28,7 +28,8 @@ class QorvexApp extends StatelessWidget {
             // Dark system navigation bar, so it does not cover the app in white.
             builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
                 value: SystemUiOverlayStyle.light.copyWith(
-                    systemNavigationBarColor: const Color(0xFF07061A),
+                    systemNavigationBarColor: Colors.transparent,
+                    systemNavigationBarContrastEnforced: false,
                     systemNavigationBarIconBrightness: Brightness.light),
                 child: child!),
             home: Shell(store: store),

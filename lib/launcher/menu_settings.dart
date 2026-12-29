@@ -8,17 +8,16 @@ import 'themes.dart';
 
 typedef Item = (IconData, String, String, VoidCallback?);
 
-/// The app settings panel. A null action means the section is not built yet.
-class MainSettings extends StatefulWidget {
-  const MainSettings({super.key, required this.store});
+/// The settings sections, listed directly in the side menu.
+/// A null action means the section is not built yet.
+class SettingsSections extends StatefulWidget {
+  const SettingsSections({super.key, required this.store});
   final Store store;
   @override
-  State<MainSettings> createState() => _MainSettingsState();
+  State<SettingsSections> createState() => _SettingsSectionsState();
 }
 
-class _MainSettingsState extends State<MainSettings> {
-  String query = '';
-
+class _SettingsSectionsState extends State<SettingsSections> {
   void push(Widget page) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
@@ -59,7 +58,7 @@ class _MainSettingsState extends State<MainSettings> {
   @override
   Widget build(BuildContext context) {
     final items = <Item>[
-      (Icons.phone_android, 'الشاشة الرئيسية', 'الخلفية والشريط السفلي', () => group('الشاشة الرئيسية', [
+      (Icons.phone_android, 'إعدادات الشاشة الرئيسية', 'الخلفية والشريط السفلي', () => group('إعدادات الشاشة الرئيسية', [
             (Icons.image, 'الخلفية', 'صورك أو تدرجات', () => tab(6)),
             (Icons.dock, 'الشريط السفلي', 'إظهاره وعدد تطبيقاته', () => tab(1)),
           ])),
@@ -83,20 +82,6 @@ class _MainSettingsState extends State<MainSettings> {
           () => showAboutDialog(context: context, applicationName: 'QORVEX')),
       (Icons.support_agent, 'الاتصال بالدعم', '', null),
     ];
-    return Scaffold(
-      appBar: AppBar(
-        title: TextField(
-          onChanged: (v) => setState(() => query = v),
-          decoration: const InputDecoration(
-              hintText: 'البحث في إعدادات التطبيق', border: InputBorder.none),
-        ),
-      ),
-      body: SafeArea(
-        child: ListView(children: [
-          for (final i in items)
-            if ('${i.$2} ${i.$3}'.contains(query)) tile(i),
-        ]),
-      ),
-    );
+    return Column(children: [for (final i in items) tile(i)]);
   }
 }

@@ -3,7 +3,6 @@ import '../data/store.dart';
 import '../launcher/home.dart';
 import '../launcher/menu_settings.dart';
 import '../launcher/settings_screen.dart';
-import '../launcher/themes.dart';
 import '../launcher/wallpaper.dart';
 import '../studios/info.dart';
 import 'apps.dart';
@@ -51,13 +50,11 @@ class _ShellState extends State<Shell> {
               subtitle: Text('More Than a Launcher')),
           item(Icons.home, 'الشاشة الرئيسية', () => pages.jumpToPage(appsPage - homeData.pages.length)),
           item(Icons.grid_view, 'جميع التطبيقات', () => pages.jumpToPage(appsPage)),
-          item(Icons.palette, 'الثيمات والمظاهر',
-              () => push(context, Themes(store: store))),
           item(Icons.image, 'الخلفيات',
               () => push(context, LauncherSettings(store: store, initialTab: 6))),
-          item(Icons.extension, 'الإضافات', null),
-          item(Icons.settings, 'إعدادات التطبيق',
-              () => push(context, MainSettings(store: store))),
+          const Divider(),
+          // Sections push over the open menu, so Back returns to it.
+          SettingsSections(store: store),
         ]),
       ),
     );
