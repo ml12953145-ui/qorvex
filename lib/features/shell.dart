@@ -41,6 +41,7 @@ class _ShellState extends State<Shell> {
           },
         );
     return Drawer(
+      width: MediaQuery.sizeOf(context).width * .92,
       backgroundColor: const Color(0xF0101013),
       child: SafeArea(
         child: ListView(children: [

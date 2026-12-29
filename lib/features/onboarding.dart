@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app/app.dart';
 import '../data/store.dart';
 import '../launcher/config.dart';
+import '../launcher/phone.dart';
 import '../launcher/wallpaper.dart';
 
 const native = MethodChannel('qorvex/apps');
@@ -79,45 +80,87 @@ class _OnboardingState extends State<Onboarding> {
 
   Widget preview() {
     final round = launcher.shape == 1 ? 20.0 : (launcher.shape == 3 ? 3.0 : 11.0);
-    return Center(
-      child: Container(
-        width: 190,
-        height: 280,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white38, width: 3)),
-        child: Wallpaper(
-          fallback: const [Color(0xFF202028), Color(0xFF08080A)],
-          child: GridView.count(
-            crossAxisCount: launcher.columns,
-            padding: const EdgeInsets.all(10),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              for (final a in apps.take(launcher.columns * 5))
-                Center(
-                  child: Container(
-                    width: launcher.size * .65,
-                    height: launcher.size * .65,
-                    padding: EdgeInsets.all(launcher.shape == 6 ? 4 : 0),
-                    decoration: BoxDecoration(
-                        color: launcher.shape == 6
-                            ? (launcher.backdrop == 1 ? Colors.white : Colors.white30)
-                            : null,
-                        borderRadius: BorderRadius.circular(round)),
-                    child: ClipRRect(
-                        borderRadius: BorderRadius.circular(round),
-                        child: Image.memory(a['icon'] as Uint8List, gaplessPlayback: true)),
-                  ),
-                ),
-            ],
+    Widget icon(Map a, double size) => Container(
+          width: size,
+          height: size,
+          padding: EdgeInsets.all(launcher.shape == 6 ? 4 : 0),
+          decoration: BoxDecoration(
+              color: launcher.shape == 6
+                  ? (launcher.backdrop == 1 ? Colors.white : Colors.white30)
+                  : null,
+              borderRadius: BorderRadius.circular(round)),
+          child: ClipRRect(
+              borderRadius: BorderRadius.circular(round),
+              child: Image.memory(a['icon'] as Uint8List, gaplessPlayback: true)),
+        );
+    return SizedBox(
+      height: 340,
+      child: PhoneFrame(
+        child: Column(children: [
+          Expanded(
+            child: GridView.count(
+              crossAxisCount: launcher.columns,
+              padding: const EdgeInsets.all(14),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (final a in apps.take(launcher.columns * 4))
+                  Center(child: icon(a, launcher.size * .65)),
+              ],
+            ),
           ),
-        ),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+                color: Colors.white12, borderRadius: BorderRadius.circular(18)),
+            child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final a in apps.skip(launcher.columns * 4).take(4))
+                    icon(a, 34),
+                ]),
+          ),
+        ]),
       ),
     );
   }
+
+  Future<void> photo() async {
+    try {
+      final path = await native.invokeMethod<String>('pickImage');
+      if (path == null) return;
+      await launcher.change(() {
+        launcher.wallPath = path;
+        launcher.wallpaper = -1;
+      });
+    } catch (_) {}
+  }
+
+  List<Widget> wallpapers() => [
+        const Divider(),
+        const Text('الخلفية'),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
+          ActionChip(
+              avatar: const Icon(Icons.photo), label: const Text('من صورك'), onPressed: photo),
+          for (var i = 1; i <= gradients.length; i++)
+            GestureDetector(
+              onTap: () => launcher.change(() => launcher.wallpaper = i),
+              child: Container(
+                width: 34,
+                height: 48,
+                decoration: BoxDecoration(
+                    gradient: gradientOf(gradients[i - 1]),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                        width: 2,
+                        color: launcher.wallpaper == i ? Colors.white : Colors.white24)),
+              ),
+            ),
+        ]),
+      ];
 
   List<Widget> content() => switch (step) {
         0 => const [
@@ -165,6 +208,7 @@ class _OnboardingState extends State<Onboarding> {
                   launcher.dim = .1;
                 }),
             ]),
+            ...wallpapers(),
           ],
         4 => [
             preview(),
