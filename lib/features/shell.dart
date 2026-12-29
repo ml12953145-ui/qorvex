@@ -56,7 +56,7 @@ class _ShellState extends State<Shell> {
           item(Icons.image, 'الخلفيات',
               () => push(context, LauncherSettings(store: store, initialTab: 6))),
           item(Icons.extension, 'الإضافات', null),
-          item(Icons.settings, 'الإعدادات المتقدمة',
+          item(Icons.settings, 'إعدادات التطبيق',
               () => push(context, MainSettings(store: store))),
         ]),
       ),

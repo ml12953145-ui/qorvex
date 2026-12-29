@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import '../data/store.dart';
 import '../features/shell.dart';
@@ -24,6 +25,12 @@ class QorvexApp extends StatelessWidget {
             locale: const Locale('ar'),
             supportedLocales: const [Locale('ar')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            // Dark system navigation bar, so it does not cover the app in white.
+            builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle.light.copyWith(
+                    systemNavigationBarColor: const Color(0xFF07061A),
+                    systemNavigationBarIconBrightness: Brightness.light),
+                child: child!),
             home: Shell(store: store),
           );
         },

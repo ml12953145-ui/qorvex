@@ -6,6 +6,9 @@ import 'config.dart';
 import 'settings_screen.dart';
 import 'themes.dart';
 
+typedef Item = (IconData, String, String, VoidCallback?);
+
+/// The app settings panel. A null action means the section is not built yet.
 class MainSettings extends StatefulWidget {
   const MainSettings({super.key, required this.store});
   final Store store;
@@ -20,6 +23,21 @@ class _MainSettingsState extends State<MainSettings> {
       Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
   void tab(int i) => push(LauncherSettings(store: widget.store, initialTab: i));
+
+  Widget tile(Item item) {
+    final (icon, title, subtitle, go) = item;
+    return ListTile(
+      enabled: go != null,
+      leading: CircleAvatar(child: Icon(icon)),
+      title: Text(title),
+      subtitle: Text(go == null ? 'قريباً' : subtitle),
+      onTap: go,
+    );
+  }
+
+  void group(String title, List<Item> items) => push(Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: SafeArea(child: ListView(children: [for (final i in items) tile(i)]))));
 
   Future<void> reset() async {
     final yes = await showDialog<bool>(
@@ -40,41 +58,45 @@ class _MainSettingsState extends State<MainSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final items = <(IconData, Color, String, String, VoidCallback?)>[
-      (Icons.settings, Colors.blue, 'إعدادات النظام', 'فتح إعدادات جهازك', () => native.invokeMethod('systemSettings')),
-      (Icons.image, Colors.deepOrange, 'خلفية الشاشة', 'صورك أو تدرجات جاهزة', () => tab(6)),
-      (Icons.palette, Colors.amber, 'السمات والألوان', 'ثيمات جاهزة', () => push(Themes(store: widget.store))),
-      (Icons.phone_android, Colors.purpleAccent, 'الشاشة الرئيسية', 'الأيقونات وشكلها', () => tab(3)),
-      (Icons.dock, Colors.lightBlue, 'الشريط السفلي', 'إظهاره وعدد تطبيقاته', () => tab(1)),
-      (Icons.apps, Colors.orange, 'درج التطبيقات', 'الأعمدة والأحجام', () => tab(0)),
-      (Icons.folder, Colors.teal, 'المجلدات', 'أعمدة المجلد', () => tab(2)),
-      (Icons.gesture, Colors.deepPurpleAccent, 'الإيماءات', 'قريباً (السحب لأعلى يفتح التطبيقات)', null),
-      (Icons.dashboard, Colors.redAccent, 'موجزك', 'الطقس والأخبار', () => push(Scaffold(appBar: AppBar(), body: const InfoPage()))),
-      (Icons.cloud_upload, Colors.lightGreen, 'النسخ الاحتياطي والاستعادة', 'حفظ إعداداتك', () => tab(4)),
-      (Icons.info, Colors.blueAccent, 'حول QORVEX', 'معلومات التطبيق', () => showAboutDialog(context: context, applicationName: 'QORVEX')),
-      (Icons.restart_alt, Colors.cyan, 'الإعدادات المتقدمة', 'إعادة تعيين', reset),
+    final items = <Item>[
+      (Icons.phone_android, 'الشاشة الرئيسية', 'الخلفية والشريط السفلي', () => group('الشاشة الرئيسية', [
+            (Icons.image, 'الخلفية', 'صورك أو تدرجات', () => tab(6)),
+            (Icons.dock, 'الشريط السفلي', 'إظهاره وعدد تطبيقاته', () => tab(1)),
+          ])),
+      (Icons.apps, 'قائمة التطبيقات', 'الأعمدة والأحجام والإخفاء', () => tab(0)),
+      (Icons.folder, 'المجلدات', 'أعمدة المجلد', () => tab(2)),
+      (Icons.search, 'البحث', '', null),
+      (Icons.style, 'البطاقة', '', null),
+      (Icons.palette, 'الثيمات', 'ثيمات جاهزة', () => push(Themes(store: widget.store))),
+      (Icons.brush, 'الشكل والمظهر', 'شكل الأيقونات والألوان', () => tab(3)),
+      (Icons.dashboard, 'الخلاصة', 'الطقس والأخبار',
+          () => push(Scaffold(appBar: AppBar(), body: const InfoPage()))),
+      (Icons.notifications, 'الإشارة', '', null),
+      (Icons.cloud_upload, 'النسخ الاحتياطي', 'حفظ واستعادة وإعادة تعيين', () => group('النسخ الاحتياطي', [
+            (Icons.save, 'نسخ واستعادة', 'إعدادات المشغل', () => tab(4)),
+            (Icons.restart_alt, 'إعادة تعيين', 'الوضع الأصلي', reset),
+          ])),
+      (Icons.auto_awesome, 'ميزة الإبداع', '', null),
+      (Icons.home, 'تحديد الصفحة الرئيسية', 'اختيار المشغل الافتراضي',
+          () => native.invokeMethod('homeSettings')),
+      (Icons.info, 'معلومات عن البرنامج', 'QORVEX',
+          () => showAboutDialog(context: context, applicationName: 'QORVEX')),
+      (Icons.support_agent, 'الاتصال بالدعم', '', null),
     ];
     return Scaffold(
       appBar: AppBar(
         title: TextField(
           onChanged: (v) => setState(() => query = v),
           decoration: const InputDecoration(
-              hintText: 'البحث في إعدادات المشغل', border: InputBorder.none),
+              hintText: 'البحث في إعدادات التطبيق', border: InputBorder.none),
         ),
       ),
-      body: ListView(children: [
-        for (final (icon, color, title, subtitle, go) in items)
-          if ('$title $subtitle'.contains(query))
-            ListTile(
-              enabled: go != null,
-              leading: CircleAvatar(
-                  backgroundColor: color.withAlpha(50),
-                  child: Icon(icon, color: color)),
-              title: Text(title),
-              subtitle: Text(subtitle),
-              onTap: go,
-            ),
-      ]),
+      body: SafeArea(
+        child: ListView(children: [
+          for (final i in items)
+            if ('${i.$2} ${i.$3}'.contains(query)) tile(i),
+        ]),
+      ),
     );
   }
 }
