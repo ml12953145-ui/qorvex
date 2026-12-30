@@ -30,6 +30,8 @@ class _ShellState extends State<Shell> {
 
   Widget menu(BuildContext context, int appsPage) {
     Widget item(IconData icon, String title, VoidCallback? go) => ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
           enabled: go != null,
           leading: Icon(icon),
           title: Text(title),

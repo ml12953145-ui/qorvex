@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app/theme.dart';
 import '../data/store.dart';
 import 'config.dart';
+import 'art.dart';
 import 'icon.dart';
 import 'wallpaper.dart';
 
@@ -377,6 +378,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                       ),
                   ]),
                 ),
+                const ArtPicker(),
                 slide('التعتيم', launcher.dim, 0, 0.8, (v) => launcher.dim = v),
                 if (launcher.wallpaper == -1)
                   slide('الضبابية', launcher.blur, 0, 15,

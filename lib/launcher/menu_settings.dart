@@ -71,12 +71,12 @@ class SettingsSections extends StatelessWidget {
         () => native.invokeMethod('homeSettings'),
       ]),
       GridView.count(
-        crossAxisCount: 3,
+        crossAxisCount: 4,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.all(8),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
         children: [
           for (final (icon, title, go) in sections)
             InkWell(
@@ -88,12 +88,12 @@ class SettingsSections extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: Colors.white12)),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(icon, size: 26, color: go == null ? Colors.white38 : Colors.white),
-                  const SizedBox(height: 6),
+                  Icon(icon, size: 20, color: go == null ? Colors.white38 : Colors.white),
+                  const SizedBox(height: 4),
                   Text(title,
                       textAlign: TextAlign.center,
                       maxLines: 2,
-                      style: const TextStyle(fontSize: 11)),
+                      style: const TextStyle(fontSize: 9.5)),
                 ]),
               ),
             ),
@@ -141,7 +141,7 @@ class _BannersState extends State<Banners> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 150,
+        height: 126,
         child: PageView(
           controller: pages,
           onPageChanged: (i) => current = i,
@@ -159,7 +159,10 @@ class _BannersState extends State<Banners> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          Text(title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                           FilledButton.tonal(onPressed: widget.open[i], child: Text(action)),
                         ]),
                   ),

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app/app.dart';
 import '../data/store.dart';
+import 'brand.dart';
+import '../launcher/art.dart';
 import '../launcher/config.dart';
 import '../launcher/phone.dart';
 import '../launcher/wallpaper.dart';
@@ -160,13 +162,11 @@ class _OnboardingState extends State<Onboarding> {
               ),
             ),
         ]),
+        const ArtPicker(),
       ];
 
   List<Widget> content() => switch (step) {
-        0 => const [
-            SizedBox(height: 60),
-            Icon(Icons.rocket_launch, size: 110),
-          ],
+        0 => const [SizedBox(height: 50), Brand()],
         1 => [
             box([
               ListTile(
@@ -244,7 +244,7 @@ class _OnboardingState extends State<Onboarding> {
       };
 
   static const titles = [
-    'مرحباً بك في QORVEX', 'الصلاحيات', 'قائمة التطبيقات',
+    '', 'الصلاحيات', 'قائمة التطبيقات',
     'اختر السمة', 'شكل هاتفك', 'كل شيء جاهز',
   ];
 

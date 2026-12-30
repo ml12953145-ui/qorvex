@@ -47,11 +47,11 @@ class Themes extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('الثيمات')),
         body: GridView.count(
-          crossAxisCount: 2,
+          crossAxisCount: 3,
           padding: const EdgeInsets.all(12),
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          childAspectRatio: 0.8,
+          childAspectRatio: 0.85,
           children: [
             for (var i = 0; i < themes.length; i++)
               InkWell(
@@ -59,11 +59,12 @@ class Themes extends StatelessWidget {
                 child: Ink(
                   decoration: BoxDecoration(
                       gradient: gradientOf(gradients[i]),
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: Colors.white30)),
                   child: Center(
                       child: Text(themes[i].$1,
-                          style: const TextStyle(fontSize: 18))),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 12))),
                 ),
               ),
           ],

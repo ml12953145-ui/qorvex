@@ -70,7 +70,7 @@ class LauncherConfig extends ChangeNotifier {
     topUsed = j['topUsed'] ?? false;
     horizontal = j['horizontal'] ?? false;
     font = ((j['font'] ?? 0) as int).clamp(0, 2);
-    wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 11);
+    wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 19);
     wallPath = j['wallPath'] ?? '';
     dim = ((j['dim'] ?? 0.2) as num).toDouble().clamp(0, 0.8);
     blur = ((j['blur'] ?? 0) as num).toDouble().clamp(0, 15);

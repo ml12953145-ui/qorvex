@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'art.dart';
 import 'config.dart';
 
 /// 0 = none, -1 = the user's picture, 1.. = these gradients.
@@ -44,6 +45,8 @@ class Wallpaper extends StatelessWidget {
                       tileMode: TileMode.clamp),
                   child: back);
             }
+          } else if (w >= 12) {
+            back = CustomPaint(painter: ArtPainter(w - 12), size: Size.infinite);
           } else {
             final colors = w > 0 ? gradients[w - 1] : fallback;
             if (colors != null) {
