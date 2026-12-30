@@ -6,6 +6,8 @@ import '../core.dart';
 import 'config.dart';
 import '../studios/info.dart';
 import 'media.dart';
+import 'menu_settings.dart';
+import 'weather_icon.dart';
 
 BoxDecoration frost([double r = 22]) => BoxDecoration(
     color: Colors.black.withAlpha(140),
@@ -53,8 +55,9 @@ class HomeData extends ChangeNotifier {
 }
 
 class Home extends StatefulWidget {
-  const Home({super.key, required this.openApps, this.index = 0});
+  const Home({super.key, required this.openApps, required this.openSettings, this.index = 0});
   final int index;
+  final VoidCallback openSettings;
   final VoidCallback openApps;
   @override
   State<Home> createState() => _HomeState();
@@ -295,19 +298,67 @@ class _HomeState extends State<Home> {
         ]),
       );
 
-  Widget weather() {
-    var text = 'الطقس\nاسحب لصفحة الطقس';
+  Future<void> allowLocation() async {
     try {
-      final now = jsonDecode(prefs!.getString('weather')!)['current'];
-      text =
-          '${(now['temperature_2m'] as num).round()}°\n${prefs!.getString('city')}';
+      final m = await designChannel.invokeMapMethod('location');
+      final p = prefs;
+      if (m == null || p == null) return;
+      await p.setDouble('lat', (m['lat'] as num).toDouble());
+      await p.setDouble('lon', (m['lon'] as num).toDouble());
+      await p.setString('city', m['city'] as String);
+      await refreshWeather(p);
     } catch (_) {}
-    return Center(
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-      const Icon(Icons.wb_cloudy, size: 36),
-      const SizedBox(width: 8),
-      Flexible(child: Text(text, style: const TextStyle(fontSize: 15))),
-    ]));
+  }
+
+  Widget weather() {
+    Map? data;
+    try {
+      data = jsonDecode(prefs!.getString('weather')!);
+    } catch (_) {}
+    final now = data?['current'] as Map?;
+    final daily = data?['daily'] as Map?;
+    return InkWell(
+      borderRadius: BorderRadius.circular(28),
+      onTap: allowLocation,
+      child: Ink(
+        height: 132,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: Colors.white24),
+            gradient: const LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [Color(0xCC2B3A7A), Color(0xCC101328)])),
+        child: now == null
+            ? const Row(children: [
+                WeatherIcon(code: 2),
+                SizedBox(width: 12),
+                Expanded(child: Text('اضغط للسماح بالموقع وعرض طقس مدينتك')),
+              ])
+            : Row(children: [
+                WeatherIcon(code: now['weather_code'] as int),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(prefs!.getString('city') ?? '', maxLines: 1),
+                        Text(sky(now['weather_code'] as int).$2,
+                            style: const TextStyle(color: Colors.white70)),
+                        if (daily != null)
+                          Text(
+                              'العظمى ${(daily['temperature_2m_max'][0] as num).round()}°  الصغرى ${(daily['temperature_2m_min'][0] as num).round()}°',
+                              maxLines: 1,
+                              style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                      ]),
+                ),
+                Text('${(now['temperature_2m'] as num).round()}°',
+                    style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w200)),
+              ]),
+      ),
+    );
   }
 
   Widget card(Widget child) => Expanded(
@@ -318,22 +369,19 @@ class _HomeState extends State<Home> {
           child: child));
 
   Widget header(BuildContext context) => Column(children: [
-        Row(children: [
-          card(StreamBuilder(
-              stream: Stream.periodic(const Duration(seconds: 5)),
-              builder: (c, _) {
-                final now = DateTime.now();
-                return FittedBox(
-                    child: Column(children: [
-                  Text(
-                      '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-                      style: const TextStyle(fontSize: 46, fontWeight: FontWeight.bold)),
-                  Text(MaterialLocalizations.of(c).formatMediumDate(now)),
-                ]));
-              })),
-          const SizedBox(width: 10),
-          card(weather()),
-        ]),
+        weather(),
+        const SizedBox(height: 10),
+        StreamBuilder(
+            stream: Stream.periodic(const Duration(seconds: 5)),
+            builder: (c, _) {
+              final now = DateTime.now();
+              return Column(children: [
+                Text(
+                    '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                    style: const TextStyle(fontSize: 44, fontWeight: FontWeight.bold)),
+                Text(MaterialLocalizations.of(c).formatFullDate(now)),
+              ]);
+            }),
         const SizedBox(height: 50),
         Container(decoration: frost(), padding: const EdgeInsets.all(8), child: const MediaCard()),
         const SizedBox(height: 10),
@@ -347,9 +395,7 @@ class _HomeState extends State<Home> {
                 border: InputBorder.none,
                 hintText: 'البحث هنا...',
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                    icon: const Icon(Icons.menu),
-                    onPressed: () => Scaffold.of(context).openDrawer())),
+),
           ),
         ),
         const SizedBox(height: 14),
@@ -380,7 +426,10 @@ class _HomeState extends State<Home> {
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     childAspectRatio: 0.85,
-                    children: [for (final (i, id) in ids.indexed) slot(i, id)],
+                    children: [
+                      for (final (i, id) in ids.indexed) slot(i, id),
+                      if (widget.index == 0) settingsTile(widget.openSettings, 54),
+                    ],
                   ),
                 ]),
               ),

@@ -11,7 +11,38 @@ import 'wallpaper.dart';
 
 typedef Item = (IconData, String, VoidCallback?);
 
-/// Settings sections in the side menu. A null action is not built yet.
+void openSettings(BuildContext context, Store store) => Navigator.push(
+    context,
+    MaterialPageRoute(
+        builder: (_) => Scaffold(
+            body: SafeArea(
+                child: ListView(children: [SettingsSections(store: store)])))));
+
+/// The icon that sits among the apps and opens the settings.
+Widget settingsTile(VoidCallback onTap, double size, {bool label = true}) => InkWell(
+      onTap: onTap,
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(size * .3),
+              gradient: const LinearGradient(colors: [Color(0xFF7B3FF2), Color(0xFF1D5BFF)])),
+          child: Icon(Icons.settings, size: size * .6, color: Colors.white),
+        ),
+        if (label)
+          const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('الإعدادات', style: TextStyle(fontSize: 11))),
+      ]),
+    );
+
+/// The settings screen. A null action is not built yet.
+const tints = [
+  Colors.blue, Colors.deepOrange, Colors.amber, Colors.purpleAccent, Colors.lightBlue,
+  Colors.orange, Colors.teal, Colors.redAccent, Colors.lightGreen, Colors.cyan,
+];
+
 class SettingsSections extends StatelessWidget {
   const SettingsSections({super.key, required this.store});
   final Store store;
@@ -70,35 +101,21 @@ class SettingsSections extends StatelessWidget {
         () => tab(3),
         () => native.invokeMethod('homeSettings'),
       ]),
-      GridView.count(
-        crossAxisCount: 4,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(8),
-        mainAxisSpacing: 6,
-        crossAxisSpacing: 6,
-        children: [
-          for (final (icon, title, go) in sections)
-            InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: go ?? () => page(title, const []),
-              child: Ink(
-                decoration: BoxDecoration(
-                    color: Colors.white.withAlpha(go == null ? 10 : 24),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white12)),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(icon, size: 20, color: go == null ? Colors.white38 : Colors.white),
-                  const SizedBox(height: 4),
-                  Text(title,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      style: const TextStyle(fontSize: 9.5)),
-                ]),
-              ),
-            ),
-        ],
-      ),
+      Row(children: const [
+        BackButton(),
+        Text('إعدادات التطبيق', style: TextStyle(fontSize: 20)),
+      ]),
+      for (final (i, (icon, title, go)) in sections.indexed)
+        ListTile(
+          leading: CircleAvatar(
+              radius: 22,
+              backgroundColor: tints[i % tints.length].withAlpha(50),
+              child: Icon(icon, color: tints[i % tints.length])),
+          title: Text(title),
+          subtitle: go == null ? const Text('قريباً') : null,
+          trailing: const Icon(Icons.chevron_right),
+          onTap: go ?? () => page(title, const []),
+        ),
     ]);
   }
 }

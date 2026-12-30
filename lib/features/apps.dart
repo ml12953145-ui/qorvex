@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core.dart';
+import '../launcher/menu_settings.dart';
 import '../data/store.dart';
 import '../launcher/config.dart';
 import '../launcher/icon.dart';
@@ -271,7 +272,14 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           ]),
         ),
       Expanded(
-        child: drawer(names.length + shown.length, (i) {
+        child: drawer(names.length + shown.length + (searching ? 0 : 1), (i) {
+          if (!searching) {
+            if (i == 0) {
+              return settingsTile(() => openSettings(context, widget.store), size,
+                  label: labels);
+            }
+            i--;
+          }
             if (i >= names.length) return appTile(shown[i - names.length]);
             final name = names[i];
             return tile(
