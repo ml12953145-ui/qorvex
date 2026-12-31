@@ -6,6 +6,8 @@ import 'config.dart';
 import 'themes.dart';
 import 'wallpaper.dart';
 
+const _channel = MethodChannel('qorvex/apps');
+
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -18,6 +20,8 @@ class SettingsScreen extends StatelessWidget {
             _section(context, 'الشكل والمظهر', Icons.palette_outlined,
                 const _Appearance()),
             _section(context, 'الأيقونات', Icons.apps, const _Icons()),
+            _section(context, 'حزم الأيقونات', Icons.style_outlined,
+                const _IconPacks()),
             _section(context, 'السمات والخلفية', Icons.wallpaper,
                 const _Themes()),
             _section(context, 'الشريط السفلي', Icons.view_column_outlined,
@@ -143,6 +147,87 @@ class _Icons extends StatelessWidget {
         _choice('خلفية الأيقونة', backdrops, launcher.backdrop,
             (i) => launcher.change(() => launcher.backdrop = i)),
       ]);
+}
+
+class _IconPacks extends StatefulWidget {
+  const _IconPacks();
+  @override
+  State<_IconPacks> createState() => _IconPacksState();
+}
+
+class _IconPacksState extends State<_IconPacks> {
+  List<Map> packs = [];
+  String? current;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final found = await _channel.invokeListMethod<Map>('iconPacks');
+    final chosen = await _channel.invokeMethod<String>('iconPack');
+    if (!mounted) return;
+    setState(() {
+      packs = found ?? [];
+      current = chosen;
+      loading = false;
+    });
+  }
+
+  Future<void> _pick(String? pack) async {
+    setState(() => loading = true);
+    await _channel.invokeMethod('setIconPack', pack);
+    final apps = await _channel.invokeListMethod<Map>('list');
+    if (apps != null) {
+      launcher.apps = [
+        for (final a in apps)
+          {
+            'label': a['name'],
+            'package': a['package'],
+            'icon': a['icon'],
+            'category': a['category'],
+          }
+      ];
+      await launcher.change(() {});
+    }
+    if (!mounted) return;
+    setState(() {
+      current = pack;
+      loading = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('اتغيرت الأيقونات، ارجع للشاشة الرئيسية')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    return ListView(children: [
+      ListTile(
+        leading: const Icon(Icons.apps),
+        title: const Text('الأيقونات الأصلية'),
+        trailing: current == null ? const Icon(Icons.check) : null,
+        onTap: () => _pick(null),
+      ),
+      const Divider(),
+      if (packs.isEmpty)
+        const ListTile(
+          title: Text('ما في حزم أيقونات مثبتة'),
+          subtitle: Text('نزل حزمة أيقونات من المتجر وحتظهر هنا'),
+        ),
+      for (final p in packs)
+        ListTile(
+          leading: const Icon(Icons.palette_outlined),
+          title: Text(p['name'] as String),
+          subtitle: Text(p['package'] as String),
+          trailing: current == p['package'] ? const Icon(Icons.check) : null,
+          onTap: () => _pick(p['package'] as String),
+        ),
+    ]);
+  }
 }
 
 class _Themes extends StatelessWidget {
