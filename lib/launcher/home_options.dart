@@ -149,7 +149,7 @@ class HomeSettingsPage extends StatelessWidget {
                   Text(subtitle, style: TextStyle(fontSize: 13, color: Colors.white.withAlpha(150))),
                 ]),
               ),
-              ?trailing,
+              if (trailing != null) trailing,
             ]),
             if (child != null) ...[const SizedBox(height: 12), child],
           ]),
