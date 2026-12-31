@@ -354,6 +354,23 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                 slide(Icons.text_fields, const Color(0xFF3B82F6), 'حجم الأسماء',
                     'تعديل حجم خط أسماء التطبيقات', launcher.labelSize, 9, 15,
                     (v) => launcher.labelSize = v),
+                choices(Icons.sort, const Color(0xFF0EA5A4), 'ترتيب التطبيقات',
+                    'كيف تترتب التطبيقات في القائمة',
+                    const [('أبجدي', 0), ('حسب وقتك', 1), ('الأكثر استخداماً', 2)],
+                    launcher.sortMode, (v) => launcher.sortMode = v),
+                choices(Icons.waves, const Color(0xFF3B82F6), 'تأثير التمرير',
+                    'حركة الأيقونات وانت تمرر القائمة',
+                    const [('بدون', 0), ('الموجة الحية', 1), ('تكبير', 2), ('ميلان', 3)],
+                    launcher.effect, (v) => launcher.effect = v),
+                toggle(Icons.view_carousel, const Color(0xFFF59E0B),
+                    'التمرير الأفقي', 'صفحات بدل التمرير العمودي',
+                    launcher.horizontal, (v) => launcher.horizontal = v),
+                toggle(Icons.trending_up, const Color(0xFF22C55E),
+                    'الأكثر استخداماً', 'صف فوق القائمة بأكتر تطبيقاتك',
+                    launcher.topUsed, (v) => launcher.topUsed = v),
+                toggle(Icons.keyboard, const Color(0xFFEC4899),
+                    'فتح لوحة المفاتيح', 'تفتح طوالي لما تفتح القائمة',
+                    launcher.keyboard, (v) => launcher.keyboard = v),
                 for (final id in launcher.hidden)
                   GestureDetector(
                     onTap: () =>
