@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'config.dart';
@@ -234,8 +233,8 @@ class _Themes extends StatelessWidget {
   const _Themes();
 
   Future<void> _pickWallpaper() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.image);
-    final path = r?.files.single.path;
+    final path =
+        await _channel.invokeMethod<String>('pickImage', 'wall_');
     if (path != null) {
       await launcher.change(() {
         launcher.wallPath = path;
@@ -336,8 +335,8 @@ class _Dock extends StatelessWidget {
   const _Dock();
 
   Future<void> _pickPicture() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.image);
-    final path = r?.files.single.path;
+    final path =
+        await _channel.invokeMethod<String>('pickImage', 'dock_');
     if (path != null) {
       await launcher.change(() {
         launcher.dockPath = path;
