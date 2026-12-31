@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'art.dart';
 import 'config.dart';
+import 'home_options.dart';
 
 /// 0 = none, -1 = the user's picture, 1.. = these gradients.
 const gradients = <List<Color>>[
@@ -48,16 +49,33 @@ class _WallpaperState extends State<Wallpaper>
     super.dispose();
   }
 
+  /// Home options drive the real wallpaper too, not only the preview.
+  /// wallMove: 1 slide, 2 colour breathing, 3 polar wave, 4 star dust.
+  int get kind {
+    if (!opts.b('wallScroll')) return launcher.wallAnim;
+    return switch (opts.n('wallMove', 1)) {
+      1 => 3, // انزلاق حي = انجراف
+      2 => 2, // تنفس لوني = تنفس
+      3 => 1, // موجة قطبية = الموجة الحية
+      4 => 5, // غبار نجمي = نجوم
+      _ => 0,
+    };
+  }
+
+  double get speed => opts.b('wallScroll')
+      ? opts.d('wallPower', 1).clamp(0.0, 1.0) * 1.6
+      : launcher.wallSpeed;
+
   Widget moving(Widget back) {
-    final kind = launcher.wallAnim;
-    if (kind == 0) return back;
+    final k = kind;
+    if (k == 0) return back;
     return AnimatedBuilder(
       animation: c,
       builder: (_, child) {
         final t = c.value * 2 * pi;
-        final s = sin(t), speed = launcher.wallSpeed;
+        final s = sin(t);
         final m = Matrix4.identity();
-        switch (kind) {
+        switch (k) {
           case 1:
             m.multiply(Matrix4.skewX(s * .06 * speed));
             m.multiply(Matrix4.translationValues(0, s * 14 * speed, 0));
@@ -65,7 +83,8 @@ class _WallpaperState extends State<Wallpaper>
             final z = 1.08 + s * .05 * speed;
             m.multiply(Matrix4.diagonal3Values(z, z, 1));
           case 3:
-            m.multiply(Matrix4.translationValues(s * 26 * speed, cos(t) * 12, 0));
+            m.multiply(
+                Matrix4.translationValues(s * 26 * speed, cos(t) * 12, 0));
           case 6:
             m.rotateZ(s * .035 * speed);
           default:
@@ -77,11 +96,20 @@ class _WallpaperState extends State<Wallpaper>
             transform: m,
             child: Transform.scale(scale: 1.18, child: child),
           ),
-          if (kind == 4)
+          // Colour breathing and the polar wave wash colour over the picture.
+          if (opts.b('wallScroll') && opts.n('wallMove', 1) == 2)
+            ColoredBox(
+                color: hueColor(260 + 70 * (s + 1) / 2, .8, .45)
+                    .withAlpha((46 * speed).round().clamp(0, 90))),
+          if (opts.b('wallScroll') && opts.n('wallMove', 1) == 3)
+            ColoredBox(
+                color: hueColor(c.value * 360, .85, .45)
+                    .withAlpha((40 * speed).round().clamp(0, 80))),
+          if (k == 4)
             ColoredBox(
                 color: Colors.white
                     .withAlpha(((s + 1) / 2 * 26 * speed).round())),
-          if (kind == 5) CustomPaint(painter: _Stars(c.value)),
+          if (k == 5) CustomPaint(painter: _Stars(c.value)),
         ]);
       },
       child: back,
@@ -90,7 +118,7 @@ class _WallpaperState extends State<Wallpaper>
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: launcher,
+        listenable: Listenable.merge([launcher, opts]),
         builder: (_, __) {
           final w = launcher.wallpaper;
           Widget back = const SizedBox();
@@ -109,7 +137,13 @@ class _WallpaperState extends State<Wallpaper>
           } else if (w >= 12) {
             back = CustomPaint(painter: ArtPainter(w - 12), size: Size.infinite);
           } else {
-            final colors = w > 0 ? gradients[w - 1] : widget.fallback;
+            // With live movement on, never leave the screen empty.
+            final colors = w > 0
+                ? gradients[w - 1]
+                : widget.fallback ??
+                    (opts.b('wallScroll')
+                        ? const [Color(0xFF3B1D6E), Color(0xFF0B0B12)]
+                        : null);
             if (colors != null) {
               back = DecoratedBox(
                   decoration: BoxDecoration(gradient: gradientOf(colors)));
