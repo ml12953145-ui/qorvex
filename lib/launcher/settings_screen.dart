@@ -26,7 +26,6 @@ const tabs = [
   (Icons.wallpaper, 'الخلفية'),
 ];
 
-// Sample apps shown in the preview until the real app list loads.
 const sampleApps = [
   (Icons.call, Color(0xFF22C55E), 'الهاتف'),
   (Icons.camera_alt, Color(0xFF64748B), 'الكاميرا'),
@@ -46,35 +45,93 @@ class _LauncherSettingsState extends State<LauncherSettings> {
   late int tab = widget.initialTab;
   Store get store => widget.store;
 
-  Widget choices(String title, List<(String, int)> options, int value,
-          void Function(int) set) =>
-      ListTile(
-        title: Text(title),
-        subtitle: Wrap(spacing: 8, children: [
-          for (final (label, v) in options)
-            ChoiceChip(
-                label: Text(label),
-                selected: value == v,
-                onSelected: (_) => launcher.change(() => set(v))),
+  // One setting = one separate card, colored icon, title and explanation.
+  Widget card(IconData icon, Color color, String title, String subtitle,
+          [Widget? child]) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: surface.withAlpha(200),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Colors.white.withAlpha(18)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                  color: color, borderRadius: BorderRadius.circular(16)),
+              child: Icon(icon, color: Colors.white, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(subtitle,
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.white.withAlpha(150))),
+                  ]),
+            ),
+          ]),
+          if (child != null) ...[const SizedBox(height: 14), child],
         ]),
       );
 
-  Widget slide(String title, double value, double min, double max,
-          void Function(double) set) =>
-      ListTile(
-        title: Text(title),
-        subtitle: Slider(
-            min: min,
-            max: max,
-            value: value,
-            onChanged: (v) => launcher.change(() => set(v))),
-      );
+  Widget choices(IconData icon, Color color, String title, String subtitle,
+          List<(String, int)> options, int value, void Function(int) set) =>
+      card(
+          icon,
+          color,
+          title,
+          subtitle,
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (label, v) in options)
+              ChoiceChip(
+                  label: Text(label),
+                  selected: value == v,
+                  onSelected: (_) => launcher.change(() => set(v))),
+          ]));
 
-  Widget toggle(String title, bool value, void Function(bool) set) =>
-      SwitchListTile(
-          title: Text(title),
-          value: value,
-          onChanged: (v) => launcher.change(() => set(v)));
+  Widget slide(IconData icon, Color color, String title, String subtitle,
+          double value, double min, double max, void Function(double) set) =>
+      card(
+          icon,
+          color,
+          title,
+          subtitle,
+          Row(children: [
+            const Text('صغير', style: TextStyle(fontSize: 12)),
+            Expanded(
+              child: Slider(
+                  min: min,
+                  max: max,
+                  value: value,
+                  onChanged: (v) => launcher.change(() => set(v))),
+            ),
+            const Text('كبير', style: TextStyle(fontSize: 12)),
+          ]));
+
+  Widget toggle(IconData icon, Color color, String title, String subtitle,
+          bool value, void Function(bool) set) =>
+      card(
+          icon,
+          color,
+          title,
+          subtitle,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Switch(
+                value: value,
+                onChanged: (v) => launcher.change(() => set(v))),
+          ));
 
   void say(BuildContext c, String text) =>
       ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(text)));
@@ -97,32 +154,33 @@ class _LauncherSettingsState extends State<LauncherSettings> {
       ? launcher.apps[i]['name'] as String
       : sampleApps[i % sampleApps.length].$3;
 
-  Widget colors(String title, int from, int value, void Function(int) set) =>
-      ListTile(
-        title: Text(title),
-        subtitle: Wrap(spacing: 8, runSpacing: 8, children: [
-          for (var i = from; i < backdrops.length; i++)
-            GestureDetector(
-              onTap: () => launcher.change(() => set(i)),
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: backdrops[i],
-                child: value == i
-                    ? const Icon(Icons.check, color: Colors.grey)
-                    : (i == 0 ? const Icon(Icons.block) : null),
+  Widget colors(IconData icon, Color color, String title, String subtitle,
+          int from, int value, void Function(int) set) =>
+      card(
+          icon,
+          color,
+          title,
+          subtitle,
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (var i = from; i < backdrops.length; i++)
+              GestureDetector(
+                onTap: () => launcher.change(() => set(i)),
+                child: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: backdrops[i],
+                  child: value == i
+                      ? const Icon(Icons.check, color: Colors.grey)
+                      : (i == 0 ? const Icon(Icons.block) : null),
+                ),
               ),
-            ),
-        ]),
-      );
+          ]));
 
-  // A 360x800 logical phone, so icon sizes look as they will on a real screen.
   Widget preview(Color accent) {
     final ids = launcher.apps.map((a) => a['package']).toList();
     final docked = [
       for (final id in launcher.shownDock)
         if (ids.contains(id)) ids.indexOf(id)
     ].take(launcher.dockMax).toList();
-    // Always show a full dock in the preview, even before apps load.
     final dockShown = docked.isNotEmpty
         ? docked
         : List.generate(launcher.dockMax, (i) => i);
@@ -170,6 +228,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
 
   Widget screen(List<int> docked) {
     final s = launcher.size;
+    final now = DateTime.now();
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
@@ -184,6 +243,36 @@ class _LauncherSettingsState extends State<LauncherSettings> {
           ]),
           const CircleAvatar(radius: 9, backgroundColor: Colors.black),
         ]),
+      ),
+      // Big clock and weather, like the reference picture.
+      Padding(
+        padding: const EdgeInsets.fromLTRB(28, 18, 28, 4),
+        child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                    '${now.hour % 12 == 0 ? 12 : now.hour % 12}:${now.minute.toString().padLeft(2, '0')}',
+                    style: const TextStyle(
+                        fontSize: 52, fontWeight: FontWeight.w300)),
+                Text('${now.day}/${now.month}/${now.year}',
+                    style: TextStyle(
+                        fontSize: 14, color: Colors.white.withAlpha(180))),
+              ]),
+              const Spacer(),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.wb_sunny, color: Color(0xFFFFC53D), size: 30),
+                  SizedBox(width: 6),
+                  Text('18°',
+                      style:
+                          TextStyle(fontSize: 40, fontWeight: FontWeight.w300)),
+                ]),
+                Text('غائم جزئياً',
+                    style: TextStyle(
+                        fontSize: 14, color: Colors.white.withAlpha(180))),
+              ]),
+            ]),
       ),
       Container(
         height: 46,
@@ -203,7 +292,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: launcher.columns, mainAxisExtent: s + 40),
-          itemCount: launcher.columns * 6,
+          itemCount: launcher.columns * 4,
           itemBuilder: (_, i) => Column(children: [
             appIcon(i, s),
             if (launcher.labels)
@@ -252,83 +341,102 @@ class _LauncherSettingsState extends State<LauncherSettings> {
             final accent = accents[store.accent];
             final panels = <List<Widget>>[
               [
-                choices('الأعمدة', [for (var i = 3; i <= 6; i++) ('$i', i)],
+                choices(Icons.grid_view, const Color(0xFF0EA5A4), 'عدد التطبيقات',
+                    'عدد الأيقونات المعروضة في الصفحة',
+                    [for (var i = 3; i <= 6; i++) ('$i', i)],
                     launcher.columns, (v) => launcher.columns = v),
-                slide('حجم الأيقونات', launcher.size, 36, 56,
+                slide(Icons.apps, const Color(0xFFF97316), 'حجم الأيقونة',
+                    'تعديل حجم أيقونات التطبيقات', launcher.size, 36, 56,
                     (v) => launcher.size = v),
-                toggle('أسماء التطبيقات', launcher.labels,
+                toggle(Icons.label, const Color(0xFF8B2CF5), 'أسماء التطبيقات',
+                    'إظهار اسم التطبيق تحت الأيقونة', launcher.labels,
                     (v) => launcher.labels = v),
-                slide('حجم الأسماء', launcher.labelSize, 9, 15,
+                slide(Icons.text_fields, const Color(0xFF3B82F6), 'حجم الأسماء',
+                    'تعديل حجم خط أسماء التطبيقات', launcher.labelSize, 9, 15,
                     (v) => launcher.labelSize = v),
                 for (final id in launcher.hidden)
-                  ListTile(
-                    title: Text(
-                        'إظهار: ${launcher.apps.where((a) => a['package'] == id).map((a) => a['name']).firstOrNull ?? id}'),
-                    trailing: const Icon(Icons.visibility),
+                  GestureDetector(
                     onTap: () =>
                         launcher.change(() => launcher.hidden.remove(id)),
+                    child: card(
+                        Icons.visibility,
+                        const Color(0xFF22C55E),
+                        'إظهار: ${launcher.apps.where((a) => a['package'] == id).map((a) => a['name']).firstOrNull ?? id}',
+                        'إعادة هذا التطبيق إلى الشاشة'),
                   ),
               ],
               [
-                toggle('إظهار الشريط', launcher.dockOn,
+                toggle(Icons.dock, const Color(0xFF8B2CF5), 'إظهار الشريط',
+                    'إظهار شريط التطبيقات في أسفل الشاشة', launcher.dockOn,
                     (v) => launcher.dockOn = v),
-                choices('عدد التطبيقات', [for (var i = 3; i <= 6; i++) ('$i', i)],
+                choices(Icons.grid_view, const Color(0xFF0EA5A4),
+                    'عدد التطبيقات', 'عدد التطبيقات في الشريط السفلي',
+                    [for (var i = 3; i <= 6; i++) ('$i', i)],
                     launcher.dockMax, (v) => launcher.dockMax = v),
               ],
               [
-                choices('أعمدة المجلد', [for (var i = 2; i <= 4; i++) ('$i', i)],
+                choices(Icons.folder, const Color(0xFFF59E0B), 'أعمدة المجلد',
+                    'عدد الأعمدة داخل المجلد',
+                    [for (var i = 2; i <= 4; i++) ('$i', i)],
                     launcher.folderColumns, (v) => launcher.folderColumns = v),
               ],
               [
-                choices('شكل الأيقونات',
+                choices(Icons.palette, const Color(0xFFEC4899), 'شكل الأيقونات',
+                    'شكل أيقونات التطبيقات في الشاشة',
                     const [
                       ('الأصلي', 0), ('دائري', 1), ('مستدير', 2), ('مربع', 3),
                       ('ماسي', 4), ('انسيابي', 5), ('مخصص', 6),
                     ],
                     launcher.shape, (v) => launcher.shape = v),
                 if (launcher.shape == 6) ...[
-                  slide('استدارة الزوايا', launcher.radius, 0, 0.5,
-                      (v) => launcher.radius = v),
-                  slide('تصغير الصورة داخل الإطار', launcher.inset, 0, 0.2,
-                      (v) => launcher.inset = v),
-                  colors('خلفية الأيقونة', 0, launcher.backdrop,
-                      (v) => launcher.backdrop = v),
-                  slide('سمك الإطار', launcher.border, 0, 4,
+                  slide(Icons.rounded_corner, const Color(0xFF8B2CF5),
+                      'استدارة الزوايا', 'قدر استدارة زوايا الأيقونة',
+                      launcher.radius, 0, 0.5, (v) => launcher.radius = v),
+                  slide(Icons.crop, const Color(0xFF3B82F6),
+                      'تصغير الصورة داخل الإطار', 'مسافة الصورة من الإطار',
+                      launcher.inset, 0, 0.2, (v) => launcher.inset = v),
+                  colors(Icons.format_color_fill, const Color(0xFF0EA5A4),
+                      'خلفية الأيقونة', 'لون خلفية الأيقونة المخصصة', 0,
+                      launcher.backdrop, (v) => launcher.backdrop = v),
+                  slide(Icons.border_outer, const Color(0xFFF97316),
+                      'سمك الإطار', 'سمك إطار الأيقونة', launcher.border, 0, 4,
                       (v) => launcher.border = v),
-                  slide('التوهج', launcher.glow, 0, 14,
+                  slide(Icons.blur_on, const Color(0xFFFFC53D), 'التوهج',
+                      'قدر توهج الأيقونة', launcher.glow, 0, 14,
                       (v) => launcher.glow = v),
-                  colors('لون الإطار والتوهج', 1, launcher.borderColor,
-                      (v) => launcher.borderColor = v),
+                  colors(Icons.color_lens, const Color(0xFFEF4444),
+                      'لون الإطار والتوهج', 'لون إطار الأيقونة وتوهجها', 1,
+                      launcher.borderColor, (v) => launcher.borderColor = v),
                 ],
-                ListTile(
-                  title: const Text('لون التطبيق'),
-                  subtitle: Wrap(spacing: 12, children: [
-                    for (var i = 0; i < accents.length; i++)
-                      GestureDetector(
-                        onTap: () => store.setAccent(i),
-                        child: CircleAvatar(
-                          backgroundColor: accents[i],
-                          child: store.accent == i
-                              ? const Icon(Icons.check)
-                              : null,
+                card(
+                    Icons.color_lens,
+                    const Color(0xFF8B2CF5),
+                    'لون التطبيق',
+                    'اللون الأساسي لواجهة QORVEX',
+                    Wrap(spacing: 12, children: [
+                      for (var i = 0; i < accents.length; i++)
+                        GestureDetector(
+                          onTap: () => store.setAccent(i),
+                          child: CircleAvatar(
+                            backgroundColor: accents[i],
+                            child: store.accent == i
+                                ? const Icon(Icons.check)
+                                : null,
+                          ),
                         ),
-                      ),
-                  ]),
-                ),
+                    ])),
               ],
               [
-                ListTile(
-                  leading: const Icon(Icons.copy),
-                  title: const Text('نسخ إعدادات المشغل'),
+                GestureDetector(
                   onTap: () async {
                     await Clipboard.setData(
                         ClipboardData(text: launcher.export()));
                     if (context.mounted) say(context, 'تم النسخ، احفظه في ملاحظة');
                   },
+                  child: card(Icons.copy, const Color(0xFF3B82F6),
+                      'نسخ إعدادات المشغل', 'نسخ الإعدادات الحالية لحفظها'),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.paste),
-                  title: const Text('استعادة من الحافظة'),
+                GestureDetector(
                   onTap: () async {
                     final d = await Clipboard.getData('text/plain');
                     final ok = await launcher.restore(d?.text ?? '');
@@ -336,13 +444,12 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                       say(context, ok ? 'تمت الاستعادة' : 'النص ليس نسخة صالحة');
                     }
                   },
+                  child: card(Icons.paste, const Color(0xFF22C55E),
+                      'استعادة من الحافظة', 'استعادة إعدادات منسوخة سابقاً'),
                 ),
               ],
               [
-                ListTile(
-                  leading: const Icon(Icons.auto_fix_high),
-                  title: const Text('رتّب تطبيقاتي في مجلدات'),
-                  subtitle: const Text('حسب تصنيف Android لكل تطبيق'),
+                GestureDetector(
                   onTap: () async {
                     final n = await launcher.organize();
                     if (context.mounted) {
@@ -350,29 +457,27 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                           n == 0 ? 'لا توجد تطبيقات جديدة لترتيبها' : 'تم ترتيب $n');
                     }
                   },
+                  child: card(Icons.auto_fix_high, const Color(0xFF8B2CF5),
+                      'رتّب تطبيقاتي في مجلدات',
+                      'حسب تصنيف Android لكل تطبيق'),
                 ),
-                ListTile(
-                  enabled: launcher.previous != null,
-                  leading: const Icon(Icons.undo),
-                  title: const Text('تراجع عن آخر ترتيب'),
-                  subtitle: const Text('يعيد الإعدادات كما كانت قبله'),
-                  onTap: launcher.undo,
+                GestureDetector(
+                  onTap: launcher.previous == null ? null : launcher.undo,
+                  child: card(Icons.undo, const Color(0xFFF59E0B),
+                      'تراجع عن آخر ترتيب', 'يعيد الإعدادات كما كانت قبله'),
                 ),
-                toggle('شريط حسب وقت اليوم', launcher.smartDock,
-                    (v) => launcher.smartDock = v),
-                const ListTile(
-                    subtitle: Text(
-                        'يعرض أكثر تطبيقاتك استخداماً من QORVEX في هذا الوقت. البيانات تبقى في هاتفك.')),
-                ListTile(
-                  leading: const Icon(Icons.delete_outline),
-                  title: const Text('مسح سجل الاستخدام'),
+                toggle(Icons.schedule, const Color(0xFF0EA5A4),
+                    'شريط حسب وقت اليوم',
+                    'يعرض أكثر تطبيقاتك استخداماً في هذا الوقت',
+                    launcher.smartDock, (v) => launcher.smartDock = v),
+                GestureDetector(
                   onTap: launcher.clearUses,
+                  child: card(Icons.delete_outline, const Color(0xFFEF4444),
+                      'مسح سجل الاستخدام', 'حذف بيانات الاستخدام المحفوظة'),
                 ),
               ],
               [
-                ListTile(
-                  leading: const Icon(Icons.photo),
-                  title: const Text('اختيار صورة من الهاتف'),
+                GestureDetector(
                   onTap: () async {
                     try {
                       final path = await const MethodChannel('qorvex/apps')
@@ -387,58 +492,55 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                       if (context.mounted) say(context, 'تعذر فتح الصورة');
                     }
                   },
+                  child: card(Icons.photo, const Color(0xFF22C55E),
+                      'اختيار صورة من الهاتف', 'تعيين صورة كخلفية للشاشة'),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(spacing: 10, runSpacing: 10, children: [
-                    for (var i = 0; i <= gradients.length; i++)
-                      GestureDetector(
-                        onTap: () =>
-                            launcher.change(() => launcher.wallpaper = i),
-                        child: Container(
-                          width: 44,
-                          height: 70,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            gradient: i == 0 ? null : gradientOf(gradients[i - 1]),
-                            border: Border.all(
-                                color: launcher.wallpaper == i
-                                    ? gold
-                                    : Colors.white24,
-                                width: 2),
+                card(
+                    Icons.wallpaper,
+                    const Color(0xFF8B2CF5),
+                    'خلفيات جاهزة',
+                    'اختر خلفية من التدرجات الجاهزة',
+                    Wrap(spacing: 10, runSpacing: 10, children: [
+                      for (var i = 0; i <= gradients.length; i++)
+                        GestureDetector(
+                          onTap: () =>
+                              launcher.change(() => launcher.wallpaper = i),
+                          child: Container(
+                            width: 44,
+                            height: 70,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              gradient:
+                                  i == 0 ? null : gradientOf(gradients[i - 1]),
+                              border: Border.all(
+                                  color: launcher.wallpaper == i
+                                      ? gold
+                                      : Colors.white24,
+                                  width: 2),
+                            ),
+                            child: i == 0 ? const Icon(Icons.block) : null,
                           ),
-                          child: i == 0 ? const Icon(Icons.block) : null,
                         ),
-                      ),
-                  ]),
-                ),
+                    ])),
                 const ArtPicker(),
-                slide('التعتيم', launcher.dim, 0, 0.8, (v) => launcher.dim = v),
+                slide(Icons.brightness_6, const Color(0xFF64748B), 'التعتيم',
+                    'تعتيم الخلفية خلف الأيقونات', launcher.dim, 0, 0.8,
+                    (v) => launcher.dim = v),
                 if (launcher.wallpaper == -1)
-                  slide('الضبابية', launcher.blur, 0, 15,
+                  slide(Icons.blur_on, const Color(0xFF38BDF8), 'الضبابية',
+                      'ضبابية صورة الخلفية', launcher.blur, 0, 15,
                       (v) => launcher.blur = v),
               ],
             ];
             final phoneH = MediaQuery.sizeOf(context).height * 0.52;
             return SafeArea(
               child: Stack(children: [
-                // Settings scroll underneath the phone and disappear behind it.
                 Positioned.fill(
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 96),
-                    children: [
-                      Container(
-                        clipBehavior: Clip.antiAlias,
-                        decoration: glass(accent),
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: Column(children: panels[tab]),
-                        ),
-                      ),
-                    ],
+                    children: panels[tab],
                   ),
                 ),
-                // Fixed phone preview on top; cards slip behind its fade.
                 Positioned(
                   top: 0,
                   left: 0,
@@ -459,7 +561,6 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                     ),
                   ),
                 ),
-                // Tab bar pinned at the bottom.
                 Positioned(
                   left: 0,
                   right: 0,
