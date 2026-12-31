@@ -50,7 +50,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
         subtitle: Slider(
             min: min,
             max: max,
-            value: value,
+            value: value.clamp(min, max),
             onChanged: (v) => launcher.change(() => set(v))),
       );
 
@@ -85,7 +85,6 @@ class _LauncherSettingsState extends State<LauncherSettings> {
         ]),
       );
 
-  // A 360x800 logical phone, so icon sizes look as they will on a real screen.
   Widget preview(Color accent) {
     final ids = launcher.apps.map((a) => a['package']).toList();
     final docked = [
@@ -188,7 +187,8 @@ class _LauncherSettingsState extends State<LauncherSettings> {
           margin: const EdgeInsets.symmetric(horizontal: 14),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-              color: Colors.white12, borderRadius: BorderRadius.circular(24)),
+              color: Colors.white12,
+              borderRadius: BorderRadius.circular(launcher.dockRadius)),
           child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [for (final i in docked) appIcon(i, 44)]),
@@ -226,6 +226,20 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                     (v) => launcher.labels = v),
                 slide('حجم الأسماء', launcher.labelSize, 9, 15,
                     (v) => launcher.labelSize = v),
+                choices('الخط', const [('الأول', 0), ('الثاني', 1), ('الثالث', 2)],
+                    launcher.font, (v) => launcher.font = v),
+                choices('تأثير تمرير الصفحات',
+                    const [('بدون', 0), ('موجة', 1), ('تكبير', 2), ('ميلان', 3)],
+                    launcher.effect, (v) => launcher.effect = v),
+                toggle('التمرير الأفقي', launcher.horizontal,
+                    (v) => launcher.horizontal = v),
+                toggle('فتح لوحة المفاتيح تلقائياً', launcher.keyboard,
+                    (v) => launcher.keyboard = v),
+                toggle('صف الأكثر استخداماً', launcher.topUsed,
+                    (v) => launcher.topUsed = v),
+                choices('ترتيب التطبيقات',
+                    const [('أبجدي', 0), ('حسب وقت اليوم', 1), ('الأكثر استخداماً', 2)],
+                    launcher.sortMode, (v) => launcher.sortMode = v),
                 for (final id in launcher.hidden)
                   ListTile(
                     title: Text(
@@ -240,10 +254,70 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                     (v) => launcher.dockOn = v),
                 choices('عدد التطبيقات', [for (var i = 3; i <= 6; i++) ('$i', i)],
                     launcher.dockMax, (v) => launcher.dockMax = v),
+                toggle('شريط حسب وقت اليوم', launcher.smartDock,
+                    (v) => launcher.smartDock = v),
+                choices('خلفية الشريط',
+                    const [('بدون', 0), ('لون', 1), ('دمج لونين', 2), ('صورة', 3)],
+                    launcher.dockBg, (v) => launcher.dockBg = v),
+                if (launcher.dockBg == 1 || launcher.dockBg == 2)
+                  colors('لون الشريط', 1, launcher.dockColor,
+                      (v) => launcher.dockColor = v),
+                if (launcher.dockBg == 2)
+                  colors('اللون الثاني', 1, launcher.dockColor2,
+                      (v) => launcher.dockColor2 = v),
+                if (launcher.dockBg == 3)
+                  ListTile(
+                    leading: const Icon(Icons.image_outlined),
+                    title: const Text('اختيار صورة الشريط'),
+                    onTap: () async {
+                      try {
+                        final path = await const MethodChannel('qorvex/apps')
+                            .invokeMethod<String>('pickImage');
+                        if (path != null) {
+                          await launcher.change(() => launcher.dockPath = path);
+                        }
+                      } catch (_) {
+                        if (context.mounted) say(context, 'تعذر فتح الصورة');
+                      }
+                    },
+                  ),
+                slide('شفافية الشريط', launcher.dockOpacity, 0, 1,
+                    (v) => launcher.dockOpacity = v),
+                slide('استدارة الشريط', launcher.dockRadius, 0, 40,
+                    (v) => launcher.dockRadius = v),
+                const Divider(),
+                const ListTile(title: Text('تطبيقات الشريط')),
+                for (final a in launcher.apps)
+                  CheckboxListTile(
+                    title: Text(a['name'] as String),
+                    value: launcher.dock.contains(a['package']),
+                    onChanged: (v) => launcher.change(() {
+                      if (v == true) {
+                        launcher.dock.add(a['package'] as String);
+                      } else {
+                        launcher.dock.remove(a['package']);
+                      }
+                    }),
+                  ),
               ],
               [
                 choices('أعمدة المجلد', [for (var i = 2; i <= 4; i++) ('$i', i)],
                     launcher.folderColumns, (v) => launcher.folderColumns = v),
+                choices('حركة فتح وإغلاق المجلد',
+                    const [('تكبير', 0), ('انزلاق', 1), ('دوران', 2), ('موجة', 3), ('انفجار نجوم', 4)],
+                    launcher.folderAnim, (v) => launcher.folderAnim = v),
+                const Divider(),
+                for (final name in launcher.folders.keys)
+                  ListTile(
+                    leading: const Icon(Icons.folder_outlined),
+                    title: Text(name),
+                    subtitle: Text('${launcher.folders[name]!.length} تطبيق'),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () =>
+                          launcher.change(() => launcher.folders.remove(name)),
+                    ),
+                  ),
               ],
               [
                 choices('شكل الأيقونات',
@@ -379,6 +453,47 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                   ]),
                 ),
                 const ArtPicker(),
+                choices('حركة الخلفية',
+                    [for (var i = 0; i < wallAnims.length; i++) (wallAnims[i], i)],
+                    launcher.wallAnim, (v) => launcher.wallAnim = v),
+                if (launcher.wallAnim != 0)
+                  slide('سرعة الحركة', launcher.wallSpeed, 0.2, 2,
+                      (v) => launcher.wallSpeed = v),
+                const Divider(),
+                const ListTile(title: Text('دمج الألوان المتراكب')),
+                colors('اللون الأول', 1, launcher.blend1,
+                    (v) => launcher.blend1 = v),
+                colors('اللون الثاني', 1, launcher.blend2,
+                    (v) => launcher.blend2 = v),
+                slide('نسبة الدمج', launcher.blendMix, 0, 1,
+                    (v) => launcher.blendMix = v),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    height: 56,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: LinearGradient(colors: [
+                        Color.lerp(backdrops[launcher.blend1.clamp(1, 6)],
+                            backdrops[launcher.blend2.clamp(1, 6)],
+                            launcher.blendMix)!,
+                        backdrops[launcher.blend2.clamp(1, 6)],
+                      ]),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  title: const Text('تطبيق الدمج على الشريط والأيقونات'),
+                  trailing: const Icon(Icons.check),
+                  onTap: () => launcher.change(() {
+                    launcher.dockBg = 2;
+                    launcher.dockColor = launcher.blend1.clamp(1, 6);
+                    launcher.dockColor2 = launcher.blend2.clamp(1, 6);
+                    launcher.borderColor = launcher.blend2.clamp(1, 6);
+                    launcher.shape = 6;
+                    if (launcher.border == 0) launcher.border = 2;
+                  }),
+                ),
                 slide('التعتيم', launcher.dim, 0, 0.8, (v) => launcher.dim = v),
                 if (launcher.wallpaper == -1)
                   slide('الضبابية', launcher.blur, 0, 15,
