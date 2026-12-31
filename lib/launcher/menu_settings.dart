@@ -71,29 +71,27 @@ class SettingsSections extends StatelessWidget {
       await launcher.restore('{"dock":[],"hidden":[],"folders":{}}');
     }
 
+    // Our own order, by how often a person opens each section.
     final sections = <Item>[
       (Icons.phone_android, 'الشاشة الرئيسية', () => push(const HomeSettingsPage())),
-      (Icons.image, 'الخلفية', () => tab(6)),
-      (Icons.dock, 'الشريط السفلي', () => tab(1)),
       (Icons.apps, 'قائمة التطبيقات', () => tab(0)),
-      (Icons.folder, 'المجلدات', () => tab(2)),
       (Icons.search, 'البحث', null),
-      (Icons.style, 'البطاقات', null),
-      (Icons.format_paint, 'السمات', () => push(Themes(store: store))),
+      (Icons.dock, 'الشريط السفلي', () => tab(1)),
+      (Icons.folder, 'المجلدات', () => tab(2)),
       (Icons.palette, 'الشكل والمظهر', () => tab(3)),
-      (Icons.gesture, 'الإيماءات', null),
+      (Icons.format_paint, 'السمات', () => push(Themes(store: store))),
+      (Icons.auto_awesome, 'الإبداع', () => tab(5)),
       (Icons.dashboard, 'الخلاصة', () => push(Scaffold(
           appBar: AppBar(title: const Text('الخلاصة')), body: const InfoPage()))),
       (Icons.notifications, 'شارات الإشعارات', null),
+      (Icons.gesture, 'الإيماءات', null),
       (Icons.cloud_upload, 'النسخ والاسترجاع', () => page('النسخ والاسترجاع', [
             (Icons.save, 'نسخ واستعادة', () => tab(4)),
             (Icons.restart_alt, 'إعادة تعيين الإعدادات', reset),
           ])),
-      (Icons.auto_awesome, 'الإبداع', null),
       (Icons.home, 'المشغل الافتراضي', () => native.invokeMethod('homeSettings')),
       (Icons.info, 'عن البرنامج',
           () => showAboutDialog(context: context, applicationName: 'QORVEX')),
-      (Icons.support_agent, 'الاتصال بالدعم', null),
     ];
 
     return Column(children: [
