@@ -13,10 +13,12 @@ const effects = ['لا شيء', 'مكعب', 'بطاقة', 'أكورديون', '�
 const indicators = ['لا شيء', 'خط', 'نقاط', 'أرقام'];
 const wallMoves = ['ثابتة', 'انزلاق حي', 'تنفس لوني', 'موجة قطبية', 'غبار نجمي'];
 const zoomModes = ['بدون', 'تكبير', 'تصغير', 'نبضة قلب', 'دوران خفيف', 'تلاشي', 'موجة تكبير'];
-const barColors = [Color(0xFF000000), Color(0xFFFFFFFF), Color(0xFF1C2B5A), Color(0xFF4A2A7A), Color(0xFF7A1F3D), Color(0xFF14503F)];
+const glowModes = ['ثابت', 'نابض', 'قوس قزح', 'بلون الرمز', 'موجة صفوف'];
+// Preset search colours as hue, saturation, lightness.
+const barPresets = [(0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (228.0, .65, .22), (262.0, .55, .32), (338.0, .6, .3), (160.0, .65, .18)];
 
 Color hueColor(double hue, [double sat = .7, double light = .5]) =>
-    HSLColor.fromAHSL(1, hue.clamp(0.0, 360.0), sat.clamp(0.0, 1.0), light.clamp(0.0, 1.0)).toColor();
+    HSLColor.fromAHSL(1, hue % 360, sat.clamp(0.0, 1.0), light.clamp(0.0, 1.0)).toColor();
 
 const sampleApps = [
   (Icons.call, Color(0xFF22C55E), 'الهاتف'),
@@ -87,18 +89,18 @@ class SearchBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final alpha = (255 * (1 - opts.d('clear', .4))).round();
-    final free = opts.b('bgFree');
-    final bg = free
-        ? hueColor(opts.d('bgHue', 260), opts.d('bgSat', .6), opts.d('bgLight', .25))
-        : barColors[opts.n('bg', 0)];
-    final bg2 = hueColor(opts.d('bgHue2', 190), opts.d('bgSat', .6), opts.d('bgLight', .35));
-    final grad = free && opts.b('bgGrad');
-    final fg = opts.b('textFree')
-        ? hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1))
-        : (opts.n('text', 1) == 0 ? Colors.black : Colors.white);
+    // Lightness is kept visible so a chosen colour never looks black.
+    final bg = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
+    final bg2 = hueColor(opts.d('bgHue2', 190), opts.d('bgSat2', .7).clamp(.3, 1.0),
+        opts.d('bgLight2', .4).clamp(.25, .65));
+    final bg1 = hueColor(opts.d('bgHue', 260), opts.d('bgSat', .7).clamp(.3, 1.0),
+        opts.d('bgLight', .35).clamp(.25, .65));
+    final grad = opts.b('bgGrad');
+    final fg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
     final wire = opts.b('wire');
     final now = DateTime.now();
     final angle = opts.n('bgAngle', 0);
+    final mix = opts.d('bgMix', .5).clamp(.15, .85);
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
@@ -108,8 +110,8 @@ class SearchBox extends StatelessWidget {
               : LinearGradient(
                   begin: [Alignment.centerLeft, Alignment.topLeft, Alignment.topCenter, Alignment.bottomLeft][angle],
                   end: [Alignment.centerRight, Alignment.bottomRight, Alignment.bottomCenter, Alignment.topRight][angle],
-                  colors: [bg.withAlpha(alpha), Color.lerp(bg, bg2, opts.d('bgMix', .5))!.withAlpha(alpha), bg2.withAlpha(alpha)],
-                  stops: [0, opts.d('bgMix', .5).clamp(.05, .95), 1]),
+                  colors: [bg1.withAlpha(alpha), Color.lerp(bg1, bg2, .5)!.withAlpha(alpha), bg2.withAlpha(alpha)],
+                  stops: [0, mix, 1]),
           borderRadius: BorderRadius.circular(opts.d('radius', 22)),
           border: Border.all(color: wire ? fg : Colors.white24),
           boxShadow: [if (opts.b('shadow')) const BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 6))]),
@@ -210,9 +212,7 @@ class _LiveWallpaperState extends State<LiveWallpaper> with SingleTickerProvider
             ),
             child: Stack(children: [
               if (mode == 4)
-                Positioned.fill(
-                  child: CustomPaint(painter: _Stars(t)),
-                ),
+                Positioned.fill(child: CustomPaint(painter: _Stars(t))),
               child!,
             ]),
           );
@@ -239,16 +239,16 @@ class _Stars extends CustomPainter {
   bool shouldRepaint(_Stars old) => old.t != t;
 }
 
-/// Zoom animation preview, used for opening and closing apps.
-class LiveZoom extends StatefulWidget {
-  const LiveZoom({super.key, required this.child});
-  final Widget child;
+/// Rebuilds its child every frame, for animated glow and zoom.
+class LiveFx extends StatefulWidget {
+  const LiveFx({super.key, required this.builder});
+  final Widget Function(double t) builder;
   @override
-  State<LiveZoom> createState() => _LiveZoomState();
+  State<LiveFx> createState() => _LiveFxState();
 }
 
-class _LiveZoomState extends State<LiveZoom> with SingleTickerProviderStateMixin {
-  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))
+class _LiveFxState extends State<LiveFx> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))
     ..repeat(reverse: true);
   @override
   void dispose() {
@@ -258,31 +258,9 @@ class _LiveZoomState extends State<LiveZoom> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: c,
-        builder: (context, child) {
-          final mode = opts.n('zoomMode', 0);
-          if (mode == 0) return child!;
-          final power = opts.d('zoomPower', .12).clamp(0.0, .35);
-          final t = Curves.easeInOut.transform(c.value);
-          var scale = 1.0, angle = 0.0, opacity = 1.0;
-          switch (mode) {
-            case 1: scale = 1 + power * t;
-            case 2: scale = 1 - power * t;
-            case 3: scale = 1 + power * sin(t * pi * 2).abs();
-            case 4: angle = (t - .5) * power;
-            case 5: opacity = 1 - .55 * t; scale = 1 + power * t;
-            case 6: scale = 1 + power * sin(t * pi);
-          }
-          return Opacity(
-            opacity: opacity.clamp(0.0, 1.0),
-            child: Transform.scale(scale: scale, child: Transform.rotate(angle: angle, child: child)),
-          );
-        },
-        child: widget.child,
-      );
+      animation: c, builder: (context, _) => widget.builder(c.value));
 }
 
-/// The transition applied to a page that is [t] pages away from the centre.
 Widget pageEffect(int effect, double t, Widget child) {
   if (effect == 0 || t == 0) return child;
   final a = t.clamp(-1.0, 1.0), abs = a.abs();
@@ -389,38 +367,85 @@ class HomeSettingsPage extends StatelessWidget {
       card(icon, color, title, subtitle,
           trailing: Switch(value: opts.b(k, def), onChanged: (v) => opts.set(k, v)));
 
-  /// Free colour board: hue rainbow plus saturation and lightness.
+  /// Free colour board, always visible: hue, saturation, lightness.
   Widget palette(String title, String hueKey, String satKey, String lightKey,
       double hue, double sat, double light) {
     final color = hueColor(opts.d(hueKey, hue), opts.d(satKey, sat), opts.d(lightKey, light));
-    Widget bar(String k, double def, double max, List<Color> colors) => Stack(
-          alignment: Alignment.center,
-          children: [
-            Container(
-              height: 14,
-              margin: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  gradient: LinearGradient(colors: colors)),
-            ),
-            Slider(
-                value: opts.d(k, def).clamp(0.0, max),
-                min: 0,
-                max: max,
-                activeColor: Colors.transparent,
-                inactiveColor: Colors.transparent,
-                onChanged: (v) => opts.set(k, v)),
-          ],
-        );
-    return card(Icons.color_lens, color, title, 'اختر أي لون يخطر ببالك',
+    Widget bar(String label, String k, double def, double max, List<Color> colors) => Row(children: [
+          SizedBox(width: 52, child: Text(label, style: const TextStyle(fontSize: 12))),
+          Expanded(
+            child: Stack(alignment: Alignment.center, children: [
+              Container(
+                height: 14,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(7),
+                    gradient: LinearGradient(colors: colors)),
+              ),
+              Slider(
+                  value: opts.d(k, def).clamp(0.0, max),
+                  min: 0,
+                  max: max,
+                  activeColor: Colors.transparent,
+                  inactiveColor: Colors.transparent,
+                  onChanged: (v) => opts.set(k, v)),
+            ]),
+          ),
+        ]);
+    return card(Icons.color_lens, color, title, 'لوحة ألوان حرة، اختر أي لون',
         trailing: CircleAvatar(radius: 18, backgroundColor: color),
         child: Column(children: [
-          bar(hueKey, hue, 360,
+          bar('اللون', hueKey, hue, 360,
               [for (var i = 0; i <= 6; i++) hueColor(i * 60.0, 1, .5)]),
-          bar(satKey, sat, 1,
+          bar('التشبع', satKey, sat, 1,
               [hueColor(opts.d(hueKey, hue), 0, .5), hueColor(opts.d(hueKey, hue), 1, .5)]),
-          bar(lightKey, light, 1,
+          bar('الإضاءة', lightKey, light, 1,
               [Colors.black, hueColor(opts.d(hueKey, hue), opts.d(satKey, sat), .5), Colors.white]),
+        ]));
+  }
+
+  /// Drawn grid choices, like a desktop grid picker.
+  Widget gridPicker() {
+    const combos = [(4, 4), (4, 5), (5, 5), (5, 6), (6, 5), (6, 6)];
+    return card(Icons.grid_view, const Color(0xFF0EA5A4), 'شبكة سطح المكتب',
+        'اختر الشبكة من الرسم، أعمدة × صفوف',
+        child: Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final (cols, rows) in combos)
+            GestureDetector(
+              onTap: () {
+                opts.set('cols', cols);
+                opts.set('rows', rows);
+              },
+              child: Container(
+                width: 92,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  color: Colors.white.withAlpha(14),
+                  border: Border.all(
+                      color: opts.columns == cols && opts.rows == rows
+                          ? const Color(0xFF0EA5A4)
+                          : Colors.white24,
+                      width: 2),
+                ),
+                child: Column(children: [
+                  for (var r = 0; r < rows; r++)
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      for (var c = 0; c < cols; c++)
+                        Container(
+                          width: 9,
+                          height: 9,
+                          margin: const EdgeInsets.all(1.5),
+                          decoration: BoxDecoration(
+                              color: Colors.white70,
+                              borderRadius: BorderRadius.circular(3)),
+                        ),
+                    ]),
+                  const SizedBox(height: 6),
+                  Text('$cols × $rows', style: const TextStyle(fontSize: 13)),
+                ]),
+              ),
+            ),
         ]));
   }
 
@@ -431,7 +456,7 @@ class HomeSettingsPage extends StatelessWidget {
     final now = DateTime.now();
     final place = opts.n('search', 2);
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
-    final custom = launcher.shape == 6;
+    final custom = launcher.shape == 6 || opts.b('iconCustom');
     final search = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: IgnorePointer(child: SearchBox()),
@@ -510,67 +535,100 @@ class HomeSettingsPage extends StatelessWidget {
                     ),
                     if (place == 2 || place == 4) search,
                     Expanded(
-                      child: LiveZoom(
-                        child: pageEffect(
-                          opts.n('effect', 0),
-                          opts.n('effect', 0) == 0 ? 0 : 0.22,
-                          GridView.builder(
-                            padding: EdgeInsets.fromLTRB(pad, 8, pad, 0),
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: opts.columns,
-                                mainAxisExtent: (s + 34) * 4 / opts.rows),
-                            itemCount: opts.columns * opts.rows,
-                            itemBuilder: (_, i) {
-                              final (icon, color, name) = sampleApps[i % sampleApps.length];
-                              final glow = opts.d('iconGlow', 0).clamp(0.0, 20.0);
-                              return Column(children: [
-                                Transform.rotate(
-                                  angle: opts.d('iconTilt', 0).clamp(-.4, .4),
-                                  child: Container(
-                                    width: s,
-                                    height: s,
-                                    decoration: ShapeDecoration(
-                                        shape: custom
-                                            ? RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(
-                                                    s * opts.d('iconRadius', .3).clamp(0.0, .5)),
-                                                side: BorderSide(
-                                                    color: hueColor(opts.d('iconFrameHue', 280), .8, .6),
-                                                    width: opts.d('iconFrame', 0).clamp(0.0, 5.0)))
-                                            : iconShape(s, BorderSide.none),
-                                        color: color,
-                                        shadows: [
-                                          if (opts.b('iconShadow'))
-                                            const BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 4)),
-                                          if (glow > 0)
-                                            BoxShadow(
-                                                color: hueColor(opts.d('iconFrameHue', 280), .9, .6),
-                                                blurRadius: glow,
-                                                spreadRadius: glow / 4),
-                                        ]),
-                                    child: Icon(icon,
-                                        size: s * 0.55 * (1 - opts.d('iconInset', 0).clamp(0.0, .5)),
-                                        color: Colors.white),
-                                  ),
+                      child: LiveFx(builder: (t) {
+                        final zoom = opts.n('zoomMode', 0);
+                        final power = opts.d('zoomPower', .12).clamp(0.0, .35);
+                        var scale = 1.0, angle = 0.0, opacity = 1.0;
+                        final zt = Curves.easeInOut.transform(t);
+                        switch (zoom) {
+                          case 1: scale = 1 + power * zt;
+                          case 2: scale = 1 - power * zt;
+                          case 3: scale = 1 + power * sin(zt * pi * 2).abs();
+                          case 4: angle = (zt - .5) * power;
+                          case 5: opacity = 1 - .55 * zt; scale = 1 + power * zt;
+                          case 6: scale = 1 + power * sin(zt * pi);
+                        }
+                        return Opacity(
+                          opacity: opacity.clamp(0.0, 1.0),
+                          child: Transform.scale(
+                            scale: scale,
+                            child: Transform.rotate(
+                              angle: angle,
+                              child: pageEffect(
+                                opts.n('effect', 0),
+                                opts.n('effect', 0) == 0 ? 0 : 0.22,
+                                GridView.builder(
+                                  padding: EdgeInsets.fromLTRB(pad, 8, pad, 0),
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: opts.columns,
+                                      mainAxisExtent: (s + 34) * 4 / opts.rows),
+                                  itemCount: opts.columns * opts.rows,
+                                  itemBuilder: (_, i) {
+                                    final (icon, color, name) = sampleApps[i % sampleApps.length];
+                                    final baseGlow = opts.d('iconGlow', 0).clamp(0.0, 20.0);
+                                    final mode = opts.n('glowMode', 0);
+                                    final phase = (t + (i ~/ opts.columns) / opts.rows) % 1;
+                                    final glow = switch (mode) {
+                                      1 => baseGlow * (.45 + .55 * t),
+                                      4 => baseGlow * (.3 + .7 * sin(phase * pi)),
+                                      _ => baseGlow,
+                                    };
+                                    final glowColor = switch (mode) {
+                                      2 => hueColor(t * 360 + i * 18, .95, .6),
+                                      3 => color,
+                                      _ => hueColor(opts.d('iconFrameHue', 280), .9, .6),
+                                    };
+                                    return Column(children: [
+                                      Transform.rotate(
+                                        angle: opts.d('iconTilt', 0).clamp(-.4, .4),
+                                        child: Container(
+                                          width: s,
+                                          height: s,
+                                          decoration: ShapeDecoration(
+                                              shape: custom
+                                                  ? RoundedRectangleBorder(
+                                                      borderRadius: BorderRadius.circular(
+                                                          s * opts.d('iconRadius', .3).clamp(0.0, .5)),
+                                                      side: BorderSide(
+                                                          color: hueColor(opts.d('iconFrameHue', 280),
+                                                              opts.d('iconFrameSat', .8), opts.d('iconFrameLight', .6)),
+                                                          width: opts.d('iconFrame', 0).clamp(0.0, 5.0)))
+                                                  : iconShape(s, BorderSide.none),
+                                              color: color,
+                                              shadows: [
+                                                if (opts.b('iconShadow'))
+                                                  const BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 4)),
+                                                if (glow > 0)
+                                                  BoxShadow(color: glowColor, blurRadius: glow, spreadRadius: glow / 4),
+                                                if (glow > 0 && opts.b('glowDouble'))
+                                                  BoxShadow(color: glowColor.withAlpha(160), blurRadius: glow * 2.2, spreadRadius: glow / 2),
+                                              ]),
+                                          child: Icon(icon,
+                                              size: s * 0.55 * (1 - opts.d('iconInset', 0).clamp(0.0, .5)),
+                                              color: Colors.white),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      if (opts.b('labelOn', true))
+                                        Text(name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                fontSize: 12 * opts.d('label', 1).clamp(.6, 1.4),
+                                                color: hueColor(opts.d('labelHue', 0), opts.d('labelSat', 0), opts.d('labelLight', 1)),
+                                                shadows: [
+                                                  if (opts.b('labelShadow'))
+                                                    const Shadow(color: Colors.black, blurRadius: 4)
+                                                ])),
+                                    ]);
+                                  },
                                 ),
-                                const SizedBox(height: 4),
-                                if (opts.b('labelOn', true))
-                                  Text(name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 12 * opts.d('label', 1).clamp(.6, 1.4),
-                                          color: opts.n('labelColor', 1) == 0 ? Colors.black : Colors.white,
-                                          shadows: [
-                                            if (opts.b('labelShadow'))
-                                              const Shadow(color: Colors.black, blurRadius: 4)
-                                          ])),
-                              ]);
-                            },
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      }),
                     ),
                     if (place == 3 || place == 5) search,
                     SizedBox(
@@ -646,6 +704,7 @@ class HomeSettingsPage extends StatelessWidget {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
                     children: [
+                      gridPicker(),
                       pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
                           'عدد الأيقونات في الصف الواحد',
                           const ['4', '5', '6'], opts.columns - 4,
@@ -663,75 +722,69 @@ class HomeSettingsPage extends StatelessWidget {
                           'إظهار أسماء التطبيقات تحت الرموز', 'labelOn', true),
                       slide(Icons.text_fields, const Color(0xFF3B82F6), 'حجم التسمية',
                           'تعديل حجم خط أسماء التطبيقات', 'label', 1, .6, 1.4, percent),
-                      pick(Icons.format_color_text, const Color(0xFF64748B), 'لون التسمية',
-                          'لون أسماء التطبيقات', const ['أسود', 'أبيض'],
-                          opts.n('labelColor', 1), (i) => opts.set('labelColor', i)),
+                      palette('لون التسمية', 'labelHue', 'labelSat', 'labelLight', 0, 0, 1),
                       toggle(Icons.text_format, const Color(0xFF1F2937), 'ظل التسمية',
                           'ظل خلف أسماء التطبيقات لتوضيحها', 'labelShadow'),
                       pick(Icons.palette, const Color(0xFFEC4899), 'أسلوب الرمز',
                           'شكل أيقونات التطبيقات، وآخرها تخصيص حر بالكامل',
                           const ['الأصلي', 'دائري', 'مستدير', 'مربع', 'ماسي', 'انسيابي', 'تخصيص حر'],
-                          launcher.shape, (i) => launcher.change(() => launcher.shape = i)),
-                      if (launcher.shape == 6) ...[
-                        slide(Icons.rounded_corner, const Color(0xFFEC4899), 'استدارة الرمز',
-                            'من مربع حاد إلى دائرة كاملة', 'iconRadius', .3, 0, .5, percent),
-                        slide(Icons.crop_square, const Color(0xFF8B2CF5), 'سمك الإطار',
-                            'إطار حول كل رمز', 'iconFrame', 0, 0, 5,
-                            (x) => '${x.toStringAsFixed(1)}dp'),
-                        palette('لون الإطار والتوهج', 'iconFrameHue', 'iconFrameSat', 'iconFrameLight', 280, .8, .6),
-                        slide(Icons.wb_incandescent, const Color(0xFFFFC53D), 'توهج الرمز',
-                            'هالة ضوئية حول الرموز', 'iconGlow', 0, 0, 20,
-                            (x) => '${x.round()}dp'),
-                        slide(Icons.compress, const Color(0xFF0EA5A4), 'تصغير الصورة داخل الإطار',
-                            'الرمز الداخلي أصغر من خلفيته', 'iconInset', 0, 0, .5, percent),
-                        slide(Icons.rotate_right, const Color(0xFF3B82F6), 'ميلان الرموز',
-                            'إمالة كل الرموز بزاوية واحدة', 'iconTilt', 0, -.4, .4,
-                            (x) => '${(x * 57).round()}°'),
-                      ],
+                          launcher.shape, (i) {
+                        launcher.change(() => launcher.shape = i);
+                        opts.set('iconCustom', i == 6);
+                      }),
+                      card(Icons.tune, const Color(0xFFEC4899), 'لوحة التخصيص الحر',
+                          'فعّلها وعدّل الرمز كما تشاء',
+                          trailing: Switch(
+                              value: launcher.shape == 6 || opts.b('iconCustom'),
+                              onChanged: (v) {
+                                opts.set('iconCustom', v);
+                                launcher.change(() => launcher.shape = v ? 6 : 0);
+                              })),
+                      slide(Icons.rounded_corner, const Color(0xFFEC4899), 'استدارة الرمز',
+                          'من مربع حاد إلى دائرة كاملة', 'iconRadius', .3, 0, .5, percent),
+                      slide(Icons.crop_square, const Color(0xFF8B2CF5), 'سمك الإطار',
+                          'إطار حول كل رمز', 'iconFrame', 0, 0, 5,
+                          (x) => '${x.toStringAsFixed(1)}dp'),
+                      palette('لون الإطار والتوهج', 'iconFrameHue', 'iconFrameSat', 'iconFrameLight', 280, .8, .6),
+                      slide(Icons.wb_incandescent, const Color(0xFFFFC53D), 'توهج الرمز',
+                          'هالة ضوئية حول الرموز', 'iconGlow', 0, 0, 20,
+                          (x) => '${x.round()}dp'),
+                      pick(Icons.animation, const Color(0xFFFFC53D), 'نمط التوهج',
+                          'نابض، قوس قزح، بلون كل رمز، أو موجة تمشي في الصفوف',
+                          glowModes, opts.n('glowMode', 0), (i) => opts.set('glowMode', i)),
+                      toggle(Icons.blur_on, const Color(0xFF8B2CF5), 'هالة مزدوجة',
+                          'طبقة توهج ثانية أوسع وأخف', 'glowDouble'),
+                      slide(Icons.compress, const Color(0xFF0EA5A4), 'تصغير الصورة داخل الإطار',
+                          'الرمز الداخلي أصغر من خلفيته', 'iconInset', 0, 0, .5, percent),
+                      slide(Icons.rotate_right, const Color(0xFF3B82F6), 'ميلان الرموز',
+                          'إمالة كل الرموز بزاوية واحدة', 'iconTilt', 0, -.4, .4,
+                          (x) => '${(x * 57).round()}°'),
                       pick(Icons.search, const Color(0xFF8B2CF5), 'مكان شريط البحث',
                           'مكان شريط بحث سطح المكتب', searchPlaces, opts.n('search', 2),
                           (i) => opts.set('search', i)),
-                      card(Icons.format_color_fill, const Color(0xFF0EA5A4), 'لون خلفية البحث',
-                          'ألوان جاهزة، أو فعّل التخصيص الحر تحتها',
+                      card(Icons.format_color_fill, const Color(0xFF0EA5A4), 'ألوان بحث جاهزة',
+                          'أو اختر من لوحة الألوان تحتها',
                           child: Wrap(spacing: 10, children: [
-                            for (final (i, c) in barColors.indexed)
+                            for (final (h, s, l) in barPresets)
                               GestureDetector(
                                   onTap: () {
-                                    opts.set('bg', i);
-                                    opts.set('bgFree', false);
+                                    opts.set('bgHue', h);
+                                    opts.set('bgSat', s);
+                                    opts.set('bgLight', l);
                                   },
-                                  child: CircleAvatar(
-                                      backgroundColor: c,
-                                      child: !opts.b('bgFree') && opts.n('bg', 0) == i
-                                          ? const Icon(Icons.check, color: Colors.grey)
-                                          : null)),
+                                  child: CircleAvatar(backgroundColor: hueColor(h, s, l))),
                           ])),
-                      toggle(Icons.color_lens, const Color(0xFFEC4899), 'لون بحث حر',
-                          'لوحة ألوان كاملة لخلفية البحث', 'bgFree'),
-                      if (opts.b('bgFree')) ...[
-                        palette('اللون الأول', 'bgHue', 'bgSat', 'bgLight', 260, .6, .25),
-                        toggle(Icons.gradient, const Color(0xFF8B2CF5), 'ألوان متراكبة',
-                            'دمج لونين بتدرج واحد', 'bgGrad'),
-                        if (opts.b('bgGrad')) ...[
-                          palette('اللون الثاني', 'bgHue2', 'bgSat2', 'bgLight2', 190, .6, .35),
-                          slide(Icons.blur_on, const Color(0xFF38BDF8), 'نسبة الدمج',
-                              'أين يلتقي اللونان', 'bgMix', .5, 0, 1, percent),
-                          pick(Icons.swap_horiz, const Color(0xFF64748B), 'اتجاه التدرج',
-                              'اتجاه سريان الألوان',
-                              const ['أفقي', 'قطري', 'عمودي', 'قطري عكسي'],
-                              opts.n('bgAngle', 0), (i) => opts.set('bgAngle', i)),
-                        ],
-                      ],
-                      pick(Icons.text_format, const Color(0xFF64748B), 'لون نص البحث',
-                          'لون الكتابة داخل شريط البحث', const ['أسود', 'أبيض'],
-                          opts.n('text', 1), (i) {
-                        opts.set('text', i);
-                        opts.set('textFree', false);
-                      }),
-                      toggle(Icons.color_lens, const Color(0xFF3B82F6), 'لون نص حر',
-                          'لوحة ألوان كاملة لنص البحث', 'textFree'),
-                      if (opts.b('textFree'))
-                        palette('لون النص', 'textHue', 'textSat', 'textLight', 0, 0, 1),
+                      palette('لون خلفية البحث', 'bgHue', 'bgSat', 'bgLight', 0, 0, 0),
+                      toggle(Icons.gradient, const Color(0xFF8B2CF5), 'ألوان متراكبة',
+                          'دمج لونين بتدرج واحد في شريط البحث', 'bgGrad'),
+                      palette('اللون الثاني المتراكب', 'bgHue2', 'bgSat2', 'bgLight2', 190, .7, .4),
+                      slide(Icons.blur_on, const Color(0xFF38BDF8), 'نسبة الدمج',
+                          'أين يلتقي اللونان داخل الشريط', 'bgMix', .5, .15, .85, percent),
+                      pick(Icons.swap_horiz, const Color(0xFF64748B), 'اتجاه التدرج',
+                          'اتجاه سريان الألوان',
+                          const ['أفقي', 'قطري', 'عمودي', 'قطري عكسي'],
+                          opts.n('bgAngle', 0), (i) => opts.set('bgAngle', i)),
+                      palette('لون نص البحث', 'textHue', 'textSat', 'textLight', 0, 0, 1),
                       toggle(Icons.visibility_off, const Color(0xFF1F2937), 'إخفاء نص البحث',
                           'شريط نظيف بدون كلمة البحث هنا', 'hideHint'),
                       slide(Icons.text_fields, const Color(0xFF0EA5A4), 'حجم نص البحث',
@@ -752,8 +805,7 @@ class HomeSettingsPage extends StatelessWidget {
                           'ظل تحت شريط البحث', 'shadow'),
                       toggle(Icons.contrast, const Color(0xFF1F2937), 'شعار أحادي اللون',
                           'شعار Google بلون تختاره من اللوحة', 'mono'),
-                      if (opts.b('mono'))
-                        palette('لون الشعار', 'logoHue', 'logoSat', 'logoLight', 0, 0, 1),
+                      palette('لون الشعار', 'logoHue', 'logoSat', 'logoLight', 0, 0, 1),
                       slide(Icons.text_fields, const Color(0xFFEF4444), 'حجم الشعار',
                           'حجم حرف G في شريط البحث', 'logoSize', 1, .6, 1.5, percent),
                       toggle(Icons.visibility_off, const Color(0xFF64748B), 'إخفاء الشعار',
@@ -778,18 +830,15 @@ class HomeSettingsPage extends StatelessWidget {
                       pick(Icons.zoom_in, const Color(0xFFEC4899), 'تأثير التكبير والتصغير',
                           'حركة الشاشة عند فتح التطبيقات وإغلاقها، جرّبها في القالب',
                           zoomModes, opts.n('zoomMode', 0), (i) => opts.set('zoomMode', i)),
-                      if (opts.n('zoomMode', 0) != 0)
-                        slide(Icons.open_in_full, const Color(0xFFEC4899), 'قوة التأثير',
-                            'قدر التكبير أو التصغير', 'zoomPower', .12, 0, .35, percent),
+                      slide(Icons.open_in_full, const Color(0xFFEC4899), 'قوة التأثير',
+                          'قدر التكبير أو التصغير', 'zoomPower', .12, 0, .35, percent),
                       toggle(Icons.wallpaper, const Color(0xFF38BDF8), 'تحريك الخلفية',
                           'خلفية حية تتحرك بنفسها، ما بس مع التمرير', 'wallScroll'),
-                      if (opts.b('wallScroll')) ...[
-                        pick(Icons.animation, const Color(0xFF38BDF8), 'حركة الخلفية الحية',
-                            'تنفس لوني وموجة قطبية وغبار نجمي',
-                            wallMoves, opts.n('wallMove', 1), (i) => opts.set('wallMove', i)),
-                        slide(Icons.waves, const Color(0xFF0EA5A4), 'قوة الحركة',
-                            'قدر تغير الخلفية أثناء حركتها', 'wallPower', 1, 0, 1, percent),
-                      ],
+                      pick(Icons.animation, const Color(0xFF38BDF8), 'حركة الخلفية الحية',
+                          'تنفس لوني وموجة قطبية وغبار نجمي',
+                          wallMoves, opts.n('wallMove', 1), (i) => opts.set('wallMove', i)),
+                      slide(Icons.waves, const Color(0xFF0EA5A4), 'قوة الحركة',
+                          'قدر تغير الخلفية أثناء حركتها', 'wallPower', 1, 0, 1, percent),
                       pick(Icons.waves, const Color(0xFF22C55E), 'تأثير التمرير',
                           'حركة الصفحات عند التمرير بينها، وآخرها الموجة الحية',
                           effects, opts.n('effect', 0), (i) => opts.set('effect', i)),
