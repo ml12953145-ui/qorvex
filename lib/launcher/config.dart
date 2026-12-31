@@ -19,6 +19,7 @@ class LauncherConfig extends ChangeNotifier {
   String wallPath = '';
   double dim = 0.2, blur = 0;
   bool smartDock = false;
+  int sortMode = 0, effect = 0; // sort: alpha/time/total, effect: none/wave/zoom/tilt
   String? previous; // layout before the last automatic sort
   Map<String, List<int>> uses = {}; // launches per part of the day
 
@@ -46,7 +47,8 @@ class LauncherConfig extends ChangeNotifier {
         'folderColumns': folderColumns, 'shape': shape,
         'radius': radius, 'border': border, 'glow': glow, 'inset': inset,
         'backdrop': backdrop, 'borderColor': borderColor,
-        'smartDock': smartDock, 'keyboard': keyboard, 'topUsed': topUsed,
+        'smartDock': smartDock, 'sortMode': sortMode, 'effect': effect,
+        'keyboard': keyboard, 'topUsed': topUsed,
         'horizontal': horizontal, 'font': font, 'wallpaper': wallpaper, 'wallPath': wallPath,
         'dim': dim, 'blur': blur, 'dock': dock, 'hidden': hidden, 'folders': folders,
       });
@@ -66,6 +68,8 @@ class LauncherConfig extends ChangeNotifier {
     labels = j['labels'] ?? true;
     dockOn = j['dockOn'] ?? true;
     smartDock = j['smartDock'] ?? false;
+    sortMode = ((j['sortMode'] ?? 0) as int).clamp(0, 2);
+    effect = ((j['effect'] ?? 0) as int).clamp(0, 3);
     keyboard = j['keyboard'] ?? false;
     topUsed = j['topUsed'] ?? false;
     horizontal = j['horizontal'] ?? false;
