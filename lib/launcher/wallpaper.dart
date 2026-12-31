@@ -1,202 +1,144 @@
-import 'dart:convert';
-import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:io';
+import 'dart:math';
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'art.dart';
+import 'config.dart';
 
-final launcher = LauncherConfig();
+/// 0 = none, -1 = the user's picture, 1.. = these gradients.
+const gradients = <List<Color>>[
+  [Color(0xFF2B0A57), Color(0xFF07051A)],
+  [Color(0xFF0B3D91), Color(0xFF020617)],
+  [Color(0xFF7A5200), Color(0xFF120B02)],
+  [Color(0xFFB0306A), Color(0xFF1B1040)],
+  [Color(0xFF00695C), Color(0xFF021B1A)],
+  [Color(0xFFFF7A45), Color(0xFF3B1053)],
+  [Color(0xFF06283D), Color(0xFF000000)],
+  [Color(0xFF5C6B8A), Color(0xFF1A2233)],
+  [Color(0xFF2E2E36), Color(0xFF0B0B0E)],
+  [Color(0xFF1A0F3D), Color(0xFF000008)],
+  [Color(0xFF9AA2B1), Color(0xFF596070)],
+];
 
-class LauncherConfig extends ChangeNotifier {
-  int columns = 4, dockMax = 5, folderColumns = 3, shape = 0;
-  double size = 52, labelSize = 12;
-  double radius = 0.2, border = 0, glow = 0, inset = 0;
-  int backdrop = 0, borderColor = 3;
-  bool labels = true, dockOn = true;
-  List<String> dock = [], hidden = [];
-  Map<String, List<String>> folders = {};
-  List<Map> apps = [];
-  bool keyboard = false, topUsed = false, horizontal = false;
-  int font = 0;
-  int wallpaper = 0;
-  String wallPath = '';
-  double dim = 0.2, blur = 0;
-  bool smartDock = false;
-  int sortMode = 0, effect = 0; // sort: alpha/time/total, effect: none/wave/zoom/tilt
-  int wallAnim = 1; // wallpaper movement, see wallAnims
-  double wallSpeed = 1;
-  // Dock background: 0 none, 1 colour, 2 blend, 3 picture.
-  int dockBg = 1, dockColor = 0, dockColor2 = 3;
-  double dockOpacity = 0.35, dockRadius = 24;
-  String dockPath = '';
-  int folderAnim = 0; // folder open/close movement
-  int blend1 = 0, blend2 = 3; // layered colour blend for themes
-  double blendMix = 0.5;
-  String? previous; // layout before the last automatic sort
-  Map<String, List<int>> uses = {}; // launches per part of the day
+LinearGradient gradientOf(List<Color> colors) => LinearGradient(
+    begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors);
 
-  Future<void> load() async {
-    final p = await SharedPreferences.getInstance();
-    previous = p.getString('launcher_undo');
-    try {
-      uses = {
-        for (final e in (jsonDecode(p.getString('uses') ?? '{}') as Map).entries)
-          e.key as String: List<int>.from(e.value)
-      };
-    } catch (_) {}
-    final raw = p.getString('launcher');
-    if (raw == null) return;
-    try {
-      _apply(raw);
-    } catch (_) {
-      await p.setString('launcher_backup', raw);
+const wallAnims = [
+  'بدون حركة', 'الموجة الحية', 'التنفس', 'الانجراف',
+  'نبض الضوء', 'النجوم المتساقطة', 'الدوران الحالم',
+];
+
+class Wallpaper extends StatefulWidget {
+  const Wallpaper({super.key, required this.child, this.fallback});
+  final Widget child;
+  final List<Color>? fallback;
+  @override
+  State<Wallpaper> createState() => _WallpaperState();
+}
+
+class _WallpaperState extends State<Wallpaper>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(
+      vsync: this, duration: const Duration(seconds: 8))
+    ..repeat();
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  Widget moving(Widget back) {
+    final kind = launcher.wallAnim;
+    if (kind == 0) return back;
+    return AnimatedBuilder(
+      animation: c,
+      builder: (_, child) {
+        final t = c.value * 2 * pi;
+        final s = sin(t), speed = launcher.wallSpeed;
+        final m = Matrix4.identity();
+        switch (kind) {
+          case 1:
+            m.multiply(Matrix4.skewX(s * .06 * speed));
+            m.multiply(Matrix4.translationValues(0, s * 14 * speed, 0));
+          case 2:
+            final z = 1.08 + s * .05 * speed;
+            m.multiply(Matrix4.diagonal3Values(z, z, 1));
+          case 3:
+            m.multiply(Matrix4.translationValues(s * 26 * speed, cos(t) * 12, 0));
+          case 6:
+            m.rotateZ(s * .035 * speed);
+          default:
+            break;
+        }
+        return Stack(fit: StackFit.expand, children: [
+          Transform(
+            alignment: Alignment.center,
+            transform: m,
+            child: Transform.scale(scale: 1.18, child: child),
+          ),
+          if (kind == 4)
+            ColoredBox(
+                color: Colors.white
+                    .withAlpha(((s + 1) / 2 * 26 * speed).round())),
+          if (kind == 5) CustomPaint(painter: _Stars(c.value)),
+        ]);
+      },
+      child: back,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: launcher,
+        builder: (_, __) {
+          final w = launcher.wallpaper;
+          Widget back = const SizedBox();
+          if (w == -1) {
+            back = Image.file(File(launcher.wallPath),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox());
+            if (launcher.blur > 0) {
+              back = ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                      sigmaX: launcher.blur,
+                      sigmaY: launcher.blur,
+                      tileMode: TileMode.clamp),
+                  child: back);
+            }
+          } else if (w >= 12) {
+            back = CustomPaint(painter: ArtPainter(w - 12), size: Size.infinite);
+          } else {
+            final colors = w > 0 ? gradients[w - 1] : widget.fallback;
+            if (colors != null) {
+              back = DecoratedBox(
+                  decoration: BoxDecoration(gradient: gradientOf(colors)));
+            }
+          }
+          return Stack(fit: StackFit.expand, children: [
+            moving(back),
+            if (w != 0)
+              ColoredBox(
+                  color: Colors.black.withAlpha((launcher.dim * 255).round())),
+            widget.child,
+          ]);
+        },
+      );
+}
+
+class _Stars extends CustomPainter {
+  _Stars(this.t);
+  final double t;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white70;
+    for (var i = 0; i < 42; i++) {
+      final x = (i * 97 % 100) / 100 * size.width;
+      final y = ((i * 57 % 100) / 100 + t * (0.4 + i % 5 * .18)) % 1 * size.height;
+      canvas.drawCircle(Offset(x, y), 1 + i % 3 * .7, paint);
     }
   }
 
-  String export() => jsonEncode({
-        'columns': columns, 'size': size, 'labels': labels,
-        'labelSize': labelSize, 'dockMax': dockMax, 'dockOn': dockOn,
-        'folderColumns': folderColumns, 'shape': shape,
-        'radius': radius, 'border': border, 'glow': glow, 'inset': inset,
-        'backdrop': backdrop, 'borderColor': borderColor,
-        'smartDock': smartDock, 'sortMode': sortMode, 'effect': effect,
-        'wallAnim': wallAnim, 'wallSpeed': wallSpeed,
-        'dockBg': dockBg, 'dockColor': dockColor, 'dockColor2': dockColor2,
-        'dockOpacity': dockOpacity, 'dockRadius': dockRadius,
-        'dockPath': dockPath, 'folderAnim': folderAnim,
-        'blend1': blend1, 'blend2': blend2, 'blendMix': blendMix,
-        'keyboard': keyboard, 'topUsed': topUsed,
-        'horizontal': horizontal, 'font': font, 'wallpaper': wallpaper, 'wallPath': wallPath,
-        'dim': dim, 'blur': blur, 'dock': dock, 'hidden': hidden, 'folders': folders,
-      });
-
-  void _apply(String raw) {
-    final j = jsonDecode(raw) as Map<String, dynamic>;
-    // Parse everything first so a bad backup changes nothing.
-    final d = List<String>.from(j['dock']);
-    final h = List<String>.from(j['hidden']);
-    final f = <String, List<String>>{
-      for (final e in (j['folders'] as Map).entries)
-        e.key as String: List<String>.from(e.value)
-    };
-    columns = ((j['columns'] ?? 4) as int).clamp(3, 6);
-    size = ((j['size'] ?? 52) as num).toDouble().clamp(36, 56);
-    labelSize = ((j['labelSize'] ?? 12) as num).toDouble().clamp(9, 15);
-    labels = j['labels'] ?? true;
-    dockOn = j['dockOn'] ?? true;
-    smartDock = j['smartDock'] ?? false;
-    sortMode = ((j['sortMode'] ?? 0) as int).clamp(0, 2);
-    effect = ((j['effect'] ?? 0) as int).clamp(0, 3);
-    wallAnim = ((j['wallAnim'] ?? 1) as int).clamp(0, 6);
-    wallSpeed = ((j['wallSpeed'] ?? 1) as num).toDouble().clamp(0.2, 2);
-    dockBg = ((j['dockBg'] ?? 1) as int).clamp(0, 3);
-    dockColor = ((j['dockColor'] ?? 0) as int).clamp(0, 10);
-    dockColor2 = ((j['dockColor2'] ?? 3) as int).clamp(0, 10);
-    dockOpacity = ((j['dockOpacity'] ?? 0.35) as num).toDouble().clamp(0, 1);
-    dockRadius = ((j['dockRadius'] ?? 24) as num).toDouble().clamp(0, 40);
-    dockPath = j['dockPath'] ?? '';
-    folderAnim = ((j['folderAnim'] ?? 0) as int).clamp(0, 4);
-    blend1 = ((j['blend1'] ?? 0) as int).clamp(0, 10);
-    blend2 = ((j['blend2'] ?? 3) as int).clamp(0, 10);
-    blendMix = ((j['blendMix'] ?? 0.5) as num).toDouble().clamp(0, 1);
-    keyboard = j['keyboard'] ?? false;
-    topUsed = j['topUsed'] ?? false;
-    horizontal = j['horizontal'] ?? false;
-    font = ((j['font'] ?? 0) as int).clamp(0, 2);
-    wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 19);
-    wallPath = j['wallPath'] ?? '';
-    dim = ((j['dim'] ?? 0.2) as num).toDouble().clamp(0, 0.8);
-    blur = ((j['blur'] ?? 0) as num).toDouble().clamp(0, 15);
-    dockMax = ((j['dockMax'] ?? 5) as int).clamp(3, 6);
-    folderColumns = ((j['folderColumns'] ?? 3) as int).clamp(2, 4);
-    shape = ((j['shape'] ?? 0) as int).clamp(0, 6);
-    double n(String k, double d, double max) =>
-        ((j[k] ?? d) as num).toDouble().clamp(0, max);
-    radius = n('radius', 0.2, 0.5);
-    border = n('border', 0, 4);
-    glow = n('glow', 0, 14);
-    inset = n('inset', 0, 0.2);
-    backdrop = ((j['backdrop'] ?? 0) as int).clamp(0, 6);
-    borderColor = ((j['borderColor'] ?? 3) as int).clamp(1, 6);
-    dock = d;
-    hidden = h;
-    folders = f;
-    notifyListeners();
-  }
-
-  Future<void> change(VoidCallback f) async {
-    f();
-    notifyListeners();
-    final p = await SharedPreferences.getInstance();
-    await p.setString('launcher', export());
-  }
-
-  int get _part => DateTime.now().hour ~/ 6;
-
-  /// Most used apps for this part of the day, or the pinned dock.
-  List<String> get shownDock {
-    if (!smartDock) return dock;
-    final ranked = uses.keys
-        .where((id) => uses[id]![_part] > 0 && !hidden.contains(id))
-        .toList()
-      ..sort((a, b) => uses[b]![_part].compareTo(uses[a]![_part]));
-    return {...ranked, ...dock}.take(dockMax).toList();
-  }
-
-  Future<void> record(String id) async {
-    (uses[id] ??= [0, 0, 0, 0])[_part]++;
-    final p = await SharedPreferences.getInstance();
-    await p.setString('uses', jsonEncode(uses));
-  }
-
-  Future<void> clearUses() async {
-    uses = {};
-    notifyListeners();
-    final p = await SharedPreferences.getInstance();
-    await p.remove('uses');
-  }
-
-  /// Puts loose apps into folders by the category Android reports.
-  Future<int> organize() async {
-    const names = {
-      0: 'ألعاب', 1: 'صوتيات', 2: 'فيديو', 3: 'صور',
-      4: 'تواصل', 5: 'أخبار', 6: 'خرائط', 7: 'إنتاجية',
-    };
-    final taken = {...hidden, for (final l in folders.values) ...l};
-    final groups = <String, List<String>>{};
-    for (final a in apps) {
-      final name = names[a['category']];
-      final id = a['package'] as String;
-      if (name != null && !taken.contains(id)) {
-        (groups[name] ??= []).add(id);
-      }
-    }
-    groups.removeWhere((n, l) => l.length < 2 && !folders.containsKey(n));
-    if (groups.isEmpty) return 0;
-    previous = export();
-    final p = await SharedPreferences.getInstance();
-    await p.setString('launcher_undo', previous!);
-    await change(() {
-      for (final e in groups.entries) {
-        (folders[e.key] ??= []).addAll(e.value);
-      }
-    });
-    return groups.values.fold<int>(0, (n, l) => n + l.length);
-  }
-
-  Future<void> undo() async {
-    final raw = previous;
-    if (raw == null) return;
-    previous = null;
-    await restore(raw);
-    final p = await SharedPreferences.getInstance();
-    await p.remove('launcher_undo');
-  }
-
-  Future<bool> restore(String raw) async {
-    try {
-      _apply(raw);
-    } catch (_) {
-      return false;
-    }
-    await change(() {});
-    return true;
-  }
+  @override
+  bool shouldRepaint(_Stars old) => old.t != t;
 }
