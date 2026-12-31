@@ -9,7 +9,7 @@ import 'icon.dart';
 final opts = HomeOptions();
 
 const searchPlaces = ['لا شيء', 'المرسى (تحت الرموز)', 'أعلى الأولى', 'أسفل الأولى', 'أعلى كل صفحة', 'أسفل كل صفحة'];
-const effects = ['لا شيء', 'مكعب', 'بطاقة', 'أكورديون', 'أسطوانة', 'أكورديون 3D', 'تبديل', 'انعكاس', 'مكتبة', 'دوران'];
+const effects = ['لا شيء', 'مكعب', 'بطاقة', 'أكورديون', 'أسطوانة', 'أكورديون 3D', 'تبديل', 'انعكاس', 'مكتبة', 'دوران', 'الموجة الحية'];
 const indicators = ['لا شيء', 'خط', 'نقاط', 'أرقام'];
 const barColors = [Color(0xFF000000), Color(0xFFFFFFFF), Color(0xFF1C2B5A), Color(0xFF4A2A7A), Color(0xFF7A1F3D), Color(0xFF14503F)];
 
@@ -113,6 +113,16 @@ Widget pageEffect(int effect, double t, Widget child) {
     case 7: m.rotateY(a * pi);
     case 8: m.multiply(Matrix4.translationValues(0, -abs * 80, 0)); m.rotateZ(a * .15);
     case 9: m.rotateZ(-a * pi / 4); align = Alignment.bottomCenter;
+    case 10:
+      // Living wave: the page bends and lifts like a sheet of water
+      // following the finger, instead of turning as a solid block.
+      final wave = sin(abs * pi);
+      m.multiply(Matrix4.translationValues(0, -wave * 46, 0));
+      m.multiply(Matrix4.skewX(a * .28));
+      m.rotateZ(a * .10);
+      final s = 1 - wave * .07;
+      m.multiply(Matrix4.diagonal3Values(s, 1 + wave * .05, 1));
+      align = a > 0 ? Alignment.centerLeft : Alignment.centerRight;
   }
   return Opacity(opacity: (1 - abs * .6).clamp(0.0, 1.0), child: Transform(transform: m, alignment: align, child: child));
 }
@@ -202,7 +212,6 @@ class HomeSettingsPage extends StatelessWidget {
     final s = 52 * opts.d('icon', 1).clamp(.7, 1.3);
     final now = DateTime.now();
     final place = opts.n('search', 2);
-    // Not const: a const SearchBox never repaints when its settings change.
     final search = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: IgnorePointer(child: SearchBox()),
@@ -259,8 +268,6 @@ class HomeSettingsPage extends StatelessWidget {
                         const CircleAvatar(radius: 9, backgroundColor: Colors.black),
                       ]),
                     ),
-                    // Clock and weather live in a widget card, so its corner
-                    // radius setting is visible here.
                     Container(
                       margin: const EdgeInsets.fromLTRB(14, 14, 14, 4),
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -290,7 +297,6 @@ class HomeSettingsPage extends StatelessWidget {
                     ),
                     if (place == 2 || place == 4) search,
                     Expanded(
-                      // A hint of the page effect, as if mid-swipe.
                       child: pageEffect(
                         opts.n('effect', 0),
                         opts.n('effect', 0) == 0 ? 0 : 0.22,
@@ -322,7 +328,6 @@ class HomeSettingsPage extends StatelessWidget {
                       ),
                     ),
                     if (place == 3 || place == 5) search,
-                    // Page indicator in the chosen style.
                     SizedBox(
                       height: 22,
                       child: Center(
@@ -452,9 +457,9 @@ class HomeSettingsPage extends StatelessWidget {
                           (x) => '${x.round()}dp'),
                       card(Icons.auto_awesome, const Color(0xFF8B2CF5),
                           'تطبيقات مصغّرة بالذكاء الاصطناعي', 'قريباً'),
-                      pick(Icons.swipe, const Color(0xFF22C55E), 'تأثير التمرير',
-                          'حركة الصفحات عند التمرير بينها', effects, opts.n('effect', 0),
-                          (i) => opts.set('effect', i)),
+                      pick(Icons.waves, const Color(0xFF22C55E), 'تأثير التمرير',
+                          'حركة الصفحات عند التمرير بينها، وآخرها الموجة الحية',
+                          effects, opts.n('effect', 0), (i) => opts.set('effect', i)),
                       toggle(Icons.loop, const Color(0xFF0EA5A4), 'تمرير لا نهائي',
                           'اسحب بين الصفحة الأولى والأخيرة', 'loop'),
                       pick(Icons.more_horiz, const Color(0xFF64748B), 'مؤشر رقم الصفحة',
