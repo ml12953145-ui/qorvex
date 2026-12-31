@@ -19,9 +19,17 @@ class LauncherConfig extends ChangeNotifier {
   String wallPath = '';
   double dim = 0.2, blur = 0;
   bool smartDock = false;
-  int sortMode = 0, effect = 0; // sort: alpha/time/total, effect: none/wave/zoom/tilt
-  String? previous; // layout before the last automatic sort
-  Map<String, List<int>> uses = {}; // launches per part of the day
+  int sortMode = 0, effect = 0;
+  int wallAnim = 1;
+  double wallSpeed = 1;
+  int dockBg = 1, dockColor = 0, dockColor2 = 3;
+  double dockOpacity = 0.35, dockRadius = 24;
+  String dockPath = '';
+  int folderAnim = 0;
+  int blend1 = 0, blend2 = 3;
+  double blendMix = 0.5;
+  String? previous;
+  Map<String, List<int>> uses = {};
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
@@ -48,6 +56,11 @@ class LauncherConfig extends ChangeNotifier {
         'radius': radius, 'border': border, 'glow': glow, 'inset': inset,
         'backdrop': backdrop, 'borderColor': borderColor,
         'smartDock': smartDock, 'sortMode': sortMode, 'effect': effect,
+        'wallAnim': wallAnim, 'wallSpeed': wallSpeed,
+        'dockBg': dockBg, 'dockColor': dockColor, 'dockColor2': dockColor2,
+        'dockOpacity': dockOpacity, 'dockRadius': dockRadius,
+        'dockPath': dockPath, 'folderAnim': folderAnim,
+        'blend1': blend1, 'blend2': blend2, 'blendMix': blendMix,
         'keyboard': keyboard, 'topUsed': topUsed,
         'horizontal': horizontal, 'font': font, 'wallpaper': wallpaper, 'wallPath': wallPath,
         'dim': dim, 'blur': blur, 'dock': dock, 'hidden': hidden, 'folders': folders,
@@ -55,7 +68,6 @@ class LauncherConfig extends ChangeNotifier {
 
   void _apply(String raw) {
     final j = jsonDecode(raw) as Map<String, dynamic>;
-    // Parse everything first so a bad backup changes nothing.
     final d = List<String>.from(j['dock']);
     final h = List<String>.from(j['hidden']);
     final f = <String, List<String>>{
@@ -70,6 +82,18 @@ class LauncherConfig extends ChangeNotifier {
     smartDock = j['smartDock'] ?? false;
     sortMode = ((j['sortMode'] ?? 0) as int).clamp(0, 2);
     effect = ((j['effect'] ?? 0) as int).clamp(0, 3);
+    wallAnim = ((j['wallAnim'] ?? 1) as int).clamp(0, 6);
+    wallSpeed = ((j['wallSpeed'] ?? 1) as num).toDouble().clamp(0.2, 2);
+    dockBg = ((j['dockBg'] ?? 1) as int).clamp(0, 3);
+    dockColor = ((j['dockColor'] ?? 0) as int).clamp(0, 10);
+    dockColor2 = ((j['dockColor2'] ?? 3) as int).clamp(0, 10);
+    dockOpacity = ((j['dockOpacity'] ?? 0.35) as num).toDouble().clamp(0, 1);
+    dockRadius = ((j['dockRadius'] ?? 24) as num).toDouble().clamp(0, 40);
+    dockPath = j['dockPath'] ?? '';
+    folderAnim = ((j['folderAnim'] ?? 0) as int).clamp(0, 4);
+    blend1 = ((j['blend1'] ?? 0) as int).clamp(0, 10);
+    blend2 = ((j['blend2'] ?? 3) as int).clamp(0, 10);
+    blendMix = ((j['blendMix'] ?? 0.5) as num).toDouble().clamp(0, 1);
     keyboard = j['keyboard'] ?? false;
     topUsed = j['topUsed'] ?? false;
     horizontal = j['horizontal'] ?? false;
@@ -104,7 +128,6 @@ class LauncherConfig extends ChangeNotifier {
 
   int get _part => DateTime.now().hour ~/ 6;
 
-  /// Most used apps for this part of the day, or the pinned dock.
   List<String> get shownDock {
     if (!smartDock) return dock;
     final ranked = uses.keys
@@ -127,7 +150,6 @@ class LauncherConfig extends ChangeNotifier {
     await p.remove('uses');
   }
 
-  /// Puts loose apps into folders by the category Android reports.
   Future<int> organize() async {
     const names = {
       0: 'ألعاب', 1: 'صوتيات', 2: 'فيديو', 3: 'صور',
