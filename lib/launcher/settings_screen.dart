@@ -16,13 +16,14 @@ class LauncherSettings extends StatefulWidget {
   State<LauncherSettings> createState() => _LauncherSettingsState();
 }
 
+// Each section is its own page now, no tab bar.
 const tabs = [
-  (Icons.apps, 'الأيقونات'),
-  (Icons.dock, 'الشريط'),
+  (Icons.apps, 'قائمة التطبيقات'),
+  (Icons.dock, 'الشريط السفلي'),
   (Icons.folder, 'المجلدات'),
-  (Icons.palette, 'المظهر'),
-  (Icons.backup, 'النسخ'),
-  (Icons.auto_fix_high, 'الترتيب'),
+  (Icons.palette, 'الشكل والمظهر'),
+  (Icons.backup, 'النسخ والاسترجاع'),
+  (Icons.auto_awesome, 'الإبداع'),
   (Icons.wallpaper, 'الخلفية'),
 ];
 
@@ -244,7 +245,6 @@ class _LauncherSettingsState extends State<LauncherSettings> {
           const CircleAvatar(radius: 9, backgroundColor: Colors.black),
         ]),
       ),
-      // Big clock and weather, like the reference picture.
       Padding(
         padding: const EdgeInsets.fromLTRB(28, 18, 28, 4),
         child: Row(
@@ -327,14 +327,8 @@ class _LauncherSettingsState extends State<LauncherSettings> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('مختبر المشغل'), actions: [
-          IconButton(
-            tooltip: 'تعيين كشاشة رئيسية',
-            icon: const Icon(Icons.home, color: gold),
-            onPressed: () => const MethodChannel('qorvex/apps')
-                .invokeMethod('homeSettings'),
-          ),
-        ]),
+        appBar: AppBar(
+            leading: const BackButton(), title: Text(tabs[tab].$2)),
         body: ListenableBuilder(
           listenable: Listenable.merge([launcher, store]),
           builder: (context, _) {
@@ -554,7 +548,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
               child: Stack(children: [
                 Positioned.fill(
                   child: ListView(
-                    padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 96),
+                    padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
                     children: panels[tab],
                   ),
                 ),
@@ -575,48 +569,6 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(8, 4, 8, 26),
                       child: Center(child: preview(accent)),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    color: ink.withAlpha(235),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        for (var i = 0; i < tabs.length; i++)
-                          GestureDetector(
-                            onTap: () => setState(() => tab = i),
-                            child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  AnimatedContainer(
-                                    duration:
-                                        const Duration(milliseconds: 150),
-                                    width: 44,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: tab == i ? accent : surface,
-                                      boxShadow: [
-                                        if (tab == i)
-                                          BoxShadow(
-                                              color: accent.withAlpha(90),
-                                              blurRadius: 8)
-                                      ],
-                                    ),
-                                    child: Icon(tabs[i].$1, size: 22),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(tabs[i].$2,
-                                      style: const TextStyle(fontSize: 11)),
-                                ]),
-                          ),
-                      ],
                     ),
                   ),
                 ),
