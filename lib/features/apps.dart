@@ -200,8 +200,11 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           .fold(0, (x, y) => x + y);
 
   List<Map> get topApps {
-    final ids = launcher.uses.keys.toList()
-      ..sort((a, b) => useScore({'package': b}).compareTo(useScore({'package': a})));
+    final ids = launcher.uses.keys
+        .where((id) => useScore({'package': id}) > 0)
+        .toList()
+      ..sort((a, b) =>
+          useScore({'package': b}).compareTo(useScore({'package': a})));
     return byIds(ids).take(columns).toList();
   }
 
@@ -257,13 +260,14 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             itemBuilder: (_, i) => cell(i)),
       );
       if (!opts.b('drawerFastScroll', true) || query.isNotEmpty) return gridView;
-      final letters = <String>{};
+      final letterSet = <String>{};
       for (final it in items) {
         if (it is Map) {
           final n = (it['name'] as String).trim();
-          if (n.isNotEmpty) letters.add(n[0].toUpperCase());
+          if (n.isNotEmpty) letterSet.add(n[0].toUpperCase());
         }
       }
+      final letters = letterSet.toList()..sort();
       return Stack(children: [
         gridView,
         PositionedDirectional(
@@ -455,7 +459,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final search = Padding(
       padding: const EdgeInsets.all(12),
       child: TextField(
-        controller: null,
         focusNode: searchFocus,
         autofocus: launcher.keyboard,
         onChanged: (v) => setState(() => query = v),
@@ -473,6 +476,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         ),
       ),
     );
+    final top = topApps;
 
     return ColoredBox(
       color: tint.withAlpha((255 * opts.d('drawerTint', .35)).round()),
@@ -495,11 +499,11 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           ),
         if (message != null)
           Padding(padding: const EdgeInsets.all(24), child: Text(message!)),
-        if (launcher.topUsed && !searching && activeTab == 0)
+        if (launcher.topUsed && !searching && activeTab == 0 && top.isNotEmpty)
           SizedBox(
             height: size + 40,
             child: Row(children: [
-              for (final a in topApps) Expanded(child: appTile(a)),
+              for (final a in top) Expanded(child: appTile(a)),
             ]),
           ),
         Expanded(child: entrance(drawer(items))),
