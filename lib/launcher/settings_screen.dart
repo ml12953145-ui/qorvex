@@ -47,7 +47,7 @@ class LauncherSettings extends StatelessWidget {
       ? iconView(launcher.apps[i]['icon'] as Uint8List, s)
       : SizedBox(width: s, height: s);
 
-  Widget preview(Color accent) {
+  Widget preview(BuildContext context, Color accent) {
     final ids = launcher.apps.map((a) => a['package']).toList();
     final docked = [
       for (final id in launcher.shownDock)
@@ -85,7 +85,7 @@ class LauncherSettings extends StatelessWidget {
                 borderRadius: BorderRadius.circular(44),
                 child: Wallpaper(
                   fallback: [accent.withAlpha(90), ink],
-                  child: screen(docked),
+                  child: screen(context, docked),
                 ),
               ),
             ),
@@ -95,7 +95,7 @@ class LauncherSettings extends StatelessWidget {
     );
   }
 
-  Widget screen(List<int> docked) {
+  Widget screen(BuildContext context, List<int> docked) {
     final s = launcher.size;
     return Column(children: [
       Padding(
@@ -187,7 +187,7 @@ class LauncherSettings extends StatelessWidget {
                   flex: 7,
                   child: Padding(
                       padding: const EdgeInsets.all(8),
-                      child: Center(child: preview(accent))),
+                      child: Center(child: preview(context, accent))),
                 ),
                 Expanded(
                   flex: 4,
