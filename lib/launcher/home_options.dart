@@ -130,8 +130,6 @@ Widget pageEffect(int effect, double t, Widget child) {
     case 8: m.multiply(Matrix4.translationValues(0, -abs * 80, 0)); m.rotateZ(a * .15);
     case 9: m.rotateZ(-a * pi / 4); align = Alignment.bottomCenter;
     case 10:
-      // Living wave: the page bends and lifts like a sheet of water
-      // following the finger, instead of turning as a solid block.
       final wave = sin(abs * pi);
       m.multiply(Matrix4.translationValues(0, -wave * 46, 0));
       m.multiply(Matrix4.skewX(a * .28));
@@ -228,7 +226,7 @@ class HomeSettingsPage extends StatelessWidget {
     final s = 52 * opts.d('icon', 1).clamp(.7, 1.3);
     final now = DateTime.now();
     final place = opts.n('search', 2);
-    final pad = opts.d('pad', 8).clamp(0, 32);
+    final pad = opts.d('pad', 8).clamp(0.0, 32.0);
     final search = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: IgnorePointer(child: SearchBox()),
