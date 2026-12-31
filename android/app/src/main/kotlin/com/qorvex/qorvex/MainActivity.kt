@@ -12,6 +12,8 @@ import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
     private val icons = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    private var packMap: Map<String, String> = emptyMap()
+    private var packLoaded = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -26,6 +28,21 @@ class MainActivity : FlutterActivity() {
                             runOnUiThread { result.error("list", e.message, null) }
                         }
                     }
+                    "iconPacks" -> thread {
+                        val packs = iconPacks()
+                        runOnUiThread { result.success(packs) }
+                    }
+                    "setIconPack" -> {
+                        val pack = call.arguments as? String
+                        getSharedPreferences("qorvex", MODE_PRIVATE).edit()
+                            .putString("iconpack", pack).apply()
+                        icons.clear()
+                        packLoaded = false
+                        result.success(null)
+                    }
+                    "iconPack" -> result.success(
+                        getSharedPreferences("qorvex", MODE_PRIVATE)
+                            .getString("iconpack", null))
                     "launch" -> {
                         val i = packageManager.getLaunchIntentForPackage(call.arguments as String)
                         if (i != null) startActivity(i)
@@ -128,6 +145,79 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    // Icon packs announce themselves through these intents.
+    private fun iconPacks(): List<Map<String, String>> {
+        val found = linkedMapOf<String, String>()
+        val intents = listOf(
+            Intent("org.adw.launcher.THEMES"),
+            Intent("com.gau.go.launcherex.theme"),
+            Intent(Intent.ACTION_MAIN).addCategory("com.anddoes.launcher.THEME"),
+            Intent("org.adw.launcher.icons.ACTION_PICK_ICON")
+        )
+        for (intent in intents) {
+            for (info in packageManager.queryIntentActivities(intent, 0)) {
+                val pkg = info.activityInfo.packageName
+                if (pkg != packageName) {
+                    found[pkg] = info.loadLabel(packageManager).toString()
+                }
+            }
+        }
+        return found.map { mapOf("package" to it.key, "name" to it.value) }
+    }
+
+    // Reads appfilter.xml from the chosen pack: package -> drawable name.
+    private fun loadPack(): String? {
+        val pack = getSharedPreferences("qorvex", MODE_PRIVATE)
+            .getString("iconpack", null) ?: return null
+        if (packLoaded) return pack
+        packLoaded = true
+        packMap = try {
+            val res = packageManager.getResourcesForApplication(pack)
+            val id = res.getIdentifier("appfilter", "xml", pack)
+            if (id == 0) return pack
+            val parser = res.getXml(id)
+            val map = mutableMapOf<String, String>()
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (event == org.xmlpull.v1.XmlPullParser.START_TAG &&
+                    parser.name == "item") {
+                    val component = parser.getAttributeValue(null, "component")
+                    val drawable = parser.getAttributeValue(null, "drawable")
+                    if (component != null && drawable != null) {
+                        val pkg = component
+                            .removePrefix("ComponentInfo{")
+                            .substringBefore("/")
+                        map[pkg] = drawable
+                    }
+                }
+                event = parser.next()
+            }
+            map
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        return pack
+    }
+
+    private fun packIcon(pack: String, pkg: String): ByteArray? {
+        val name = packMap[pkg] ?: return null
+        return try {
+            val res = packageManager.getResourcesForApplication(pack)
+            val id = res.getIdentifier(name, "drawable", pack)
+            if (id == 0) return null
+            val drawable = res.getDrawable(id, null) ?: return null
+            val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, 128, 128)
+            drawable.draw(Canvas(bitmap))
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bitmap.recycle()
+            out.toByteArray()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private var picking: MethodChannel.Result? = null
     private var prefix = "wall_"
 
@@ -145,7 +235,6 @@ class MainActivity : FlutterActivity() {
         }
         thread {
             try {
-                // Keep a private copy so the wallpaper survives if the photo moves.
                 val file = java.io.File(filesDir, "$prefix${System.currentTimeMillis()}")
                 contentResolver.openInputStream(uri)!!.use { input ->
                     file.outputStream().use { input.copyTo(it) }
@@ -227,7 +316,6 @@ class MainActivity : FlutterActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
-        // Stop Android from laying a light strip behind the navigation buttons.
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
@@ -235,24 +323,28 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun list(): List<Map<String, Any>> {
+        val pack = loadPack()
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return packageManager.queryIntentActivities(main, 0)
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != packageName }
             .map {
-                val png = icons.getOrPut(it.activityInfo.packageName) {
-                    val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
-                    val icon = it.loadIcon(packageManager)
-                    icon.setBounds(0, 0, 128, 128)
-                    icon.draw(Canvas(bitmap))
-                    val out = ByteArrayOutputStream()
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                    bitmap.recycle()
-                    out.toByteArray()
+                val pkg = it.activityInfo.packageName
+                val png = icons.getOrPut(pkg) {
+                    (if (pack != null) packIcon(pack, pkg) else null) ?: run {
+                        val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                        val icon = it.loadIcon(packageManager)
+                        icon.setBounds(0, 0, 128, 128)
+                        icon.draw(Canvas(bitmap))
+                        val out = ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        bitmap.recycle()
+                        out.toByteArray()
+                    }
                 }
                 mapOf(
                     "name" to it.loadLabel(packageManager).toString(),
-                    "package" to it.activityInfo.packageName,
+                    "package" to pkg,
                     "icon" to png,
                     "category" to if (android.os.Build.VERSION.SDK_INT >= 26) it.activityInfo.applicationInfo.category else -1
                 )
