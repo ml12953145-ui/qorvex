@@ -26,6 +26,22 @@ const tabs = [
   (Icons.wallpaper, 'الخلفية'),
 ];
 
+// Sample apps shown in the preview until the real app list loads.
+const sampleApps = [
+  (Icons.call, Color(0xFF22C55E), 'الهاتف'),
+  (Icons.camera_alt, Color(0xFF64748B), 'الكاميرا'),
+  (Icons.photo, Color(0xFFF59E0B), 'الصور'),
+  (Icons.music_note, Color(0xFFEF4444), 'الموسيقى'),
+  (Icons.chat, Color(0xFF25D366), 'الرسائل'),
+  (Icons.language, Color(0xFF3B82F6), 'المتصفح'),
+  (Icons.mail, Color(0xFFEA4335), 'البريد'),
+  (Icons.map, Color(0xFF10B981), 'الخرائط'),
+  (Icons.shopping_bag, Color(0xFFF97316), 'المتجر'),
+  (Icons.settings, Color(0xFF6B7280), 'الإعدادات'),
+  (Icons.play_circle, Color(0xFFFF0000), 'الفيديو'),
+  (Icons.cloud, Color(0xFF38BDF8), 'الطقس'),
+];
+
 class _LauncherSettingsState extends State<LauncherSettings> {
   late int tab = widget.initialTab;
   Store get store => widget.store;
@@ -63,9 +79,23 @@ class _LauncherSettingsState extends State<LauncherSettings> {
   void say(BuildContext c, String text) =>
       ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(text)));
 
-  Widget appIcon(int i, double s) => i < launcher.apps.length
-      ? iconView(launcher.apps[i]['icon'] as Uint8List, s)
-      : SizedBox(width: s, height: s);
+  Widget appIcon(int i, double s) {
+    if (i < launcher.apps.length) {
+      return iconView(launcher.apps[i]['icon'] as Uint8List, s);
+    }
+    final (icon, color, _) = sampleApps[i % sampleApps.length];
+    return Container(
+      width: s,
+      height: s,
+      decoration: ShapeDecoration(
+          shape: iconShape(s, BorderSide.none), color: color),
+      child: Icon(icon, size: s * 0.55, color: Colors.white),
+    );
+  }
+
+  String appName(int i) => i < launcher.apps.length
+      ? launcher.apps[i]['name'] as String
+      : sampleApps[i % sampleApps.length].$3;
 
   Widget colors(String title, int from, int value, void Function(int) set) =>
       ListTile(
@@ -92,6 +122,10 @@ class _LauncherSettingsState extends State<LauncherSettings> {
       for (final id in launcher.shownDock)
         if (ids.contains(id)) ids.indexOf(id)
     ].take(launcher.dockMax).toList();
+    // Always show a full dock in the preview, even before apps load.
+    final dockShown = docked.isNotEmpty
+        ? docked
+        : List.generate(launcher.dockMax, (i) => i);
     Widget button(double top, double height, {required bool left}) => Positioned(
         top: top,
         left: left ? 0 : null,
@@ -124,7 +158,7 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                 borderRadius: BorderRadius.circular(44),
                 child: Wallpaper(
                   fallback: [accent.withAlpha(90), ink],
-                  child: screen(docked),
+                  child: screen(dockShown),
                 ),
               ),
             ),
@@ -172,10 +206,10 @@ class _LauncherSettingsState extends State<LauncherSettings> {
           itemCount: launcher.columns * 6,
           itemBuilder: (_, i) => Column(children: [
             appIcon(i, s),
-            if (launcher.labels && i < launcher.apps.length)
+            if (launcher.labels)
               Padding(
                 padding: const EdgeInsets.fromLTRB(3, 5, 3, 0),
-                child: Text(launcher.apps[i]['name'] as String,
+                child: Text(appName(i),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: launcher.labelSize)),
@@ -385,57 +419,86 @@ class _LauncherSettingsState extends State<LauncherSettings> {
                       (v) => launcher.blur = v),
               ],
             ];
+            final phoneH = MediaQuery.sizeOf(context).height * 0.52;
             return SafeArea(
-              child: Column(children: [
-                Expanded(
-                  flex: 7,
-                  child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Center(child: preview(accent))),
+              child: Stack(children: [
+                // Settings scroll underneath the phone and disappear behind it.
+                Positioned.fill(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 96),
+                    children: [
+                      Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: glass(accent),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: Column(children: panels[tab]),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                SizedBox(
-                  height: 76,
-                  child: Row(
+                // Fixed phone preview on top; cards slip behind its fade.
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: phoneH,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [ink, ink, ink.withAlpha(0)],
+                        stops: const [0, 0.82, 1],
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 26),
+                      child: Center(child: preview(accent)),
+                    ),
+                  ),
+                ),
+                // Tab bar pinned at the bottom.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    color: ink.withAlpha(235),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
                         for (var i = 0; i < tabs.length; i++)
                           GestureDetector(
                             onTap: () => setState(() => tab = i),
-                            child: Column(children: [
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 150),
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: tab == i ? accent : surface,
-                                  boxShadow: [
-                                    if (tab == i)
-                                      BoxShadow(color: accent.withAlpha(90), blurRadius: 8)
-                                  ],
-                                ),
-                                child: Icon(tabs[i].$1, size: 22),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(tabs[i].$2,
-                                  style: const TextStyle(fontSize: 11)),
-                            ]),
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AnimatedContainer(
+                                    duration:
+                                        const Duration(milliseconds: 150),
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: tab == i ? accent : surface,
+                                      boxShadow: [
+                                        if (tab == i)
+                                          BoxShadow(
+                                              color: accent.withAlpha(90),
+                                              blurRadius: 8)
+                                      ],
+                                    ),
+                                    child: Icon(tabs[i].$1, size: 22),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(tabs[i].$2,
+                                      style: const TextStyle(fontSize: 11)),
+                                ]),
                           ),
-                      ]),
-                ),
-                Expanded(
-                  flex: 4,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 120),
-                    child: Container(
-                      key: ValueKey(tab),
-                      margin: const EdgeInsets.all(12),
-                      clipBehavior: Clip.antiAlias,
-                      decoration: glass(accent),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: ListView(children: panels[tab]),
-                      ),
+                      ],
                     ),
                   ),
                 ),
