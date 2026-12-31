@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -178,22 +179,31 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         },
       );
 
-  Widget folderTile(String name) => tile(
-        Container(
-          width: size,
-          height: size,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-              color: Colors.white12, borderRadius: BorderRadius.circular(14)),
-          child: Wrap(spacing: 2, runSpacing: 2, children: [
-            for (final a in byIds(folders[name]!).take(4))
-              icon(a, (size - 10) / 2),
-          ]),
-        ),
-        name,
-        onTap: () => openFolder(name),
-        onLongPress: () => openFolder(name),
-      );
+  Widget folderTile(String name) {
+    final raw = opts.v['cover:$name'] as String?;
+    final cover = (raw == null || raw.isEmpty) ? null : raw;
+    return tile(
+      Container(
+        width: size,
+        height: size,
+        padding: cover == null ? const EdgeInsets.all(4) : EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+            color: Colors.white12, borderRadius: BorderRadius.circular(14)),
+        child: cover == null
+            ? Wrap(spacing: 2, runSpacing: 2, children: [
+                for (final a in byIds(folders[name]!).take(4))
+                  icon(a, (size - 10) / 2),
+              ])
+            : Image.file(File(cover),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const Icon(Icons.folder)),
+      ),
+      name,
+      onTap: () => openFolder(name),
+      onLongPress: () => folderMenu(name),
+    );
+  }
 
   int useScore(Map a) =>
       (launcher.uses[a['package']] ?? const [0, 0, 0, 0])
@@ -361,6 +371,44 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           ]),
         );
       },
+    );
+  }
+
+  void folderMenu(String name) {
+    showModalBottomSheet(
+      context: context,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          ListTile(leading: const Icon(Icons.folder), title: Text(name)),
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: const Text('تغيير غلاف المجلد'),
+            onTap: () async {
+              Navigator.pop(c);
+              final path =
+                  await designChannel.invokeMethod<String>('pickImage');
+              if (path != null) await opts.set('cover:$name', path);
+            },
+          ),
+          if ((opts.v['cover:$name'] as String?)?.isNotEmpty ?? false)
+            ListTile(
+              leading: const Icon(Icons.image_not_supported_outlined),
+              title: const Text('إزالة الغلاف'),
+              onTap: () {
+                Navigator.pop(c);
+                opts.set('cover:$name', '');
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.folder_open),
+            title: const Text('فتح المجلد'),
+            onTap: () {
+              Navigator.pop(c);
+              openFolder(name);
+            },
+          ),
+        ]),
+      ),
     );
   }
 
