@@ -64,6 +64,7 @@ class SearchBox extends StatelessWidget {
     final bg = barColors[opts.n('bg', 0)];
     final fg = opts.n('text', 1) == 0 ? Colors.black : Colors.white;
     final wire = opts.b('wire');
+    final now = DateTime.now();
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
@@ -85,6 +86,21 @@ class SearchBox extends StatelessWidget {
               child: Text('G', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold,
                   color: opts.b('mono') ? fg : const Color(0xFF4285F4)))),
           suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (opts.b('weather'))
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.wb_sunny, color: Color(0xFFFFC53D), size: 20),
+                  const SizedBox(width: 2),
+                  Text(opts.b('f') ? '64°' : '18°', style: TextStyle(color: fg)),
+                ]),
+              ),
+            if (opts.b('date'))
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text('${now.day}/${now.month}',
+                    style: TextStyle(color: fg, fontSize: 13)),
+              ),
             if (opts.b('voice', true))
               IconButton(icon: Icon(Icons.mic, color: fg), onPressed: () => designChannel.invokeMethod('voice')),
             if (opts.b('store'))
@@ -212,6 +228,7 @@ class HomeSettingsPage extends StatelessWidget {
     final s = 52 * opts.d('icon', 1).clamp(.7, 1.3);
     final now = DateTime.now();
     final place = opts.n('search', 2);
+    final pad = opts.d('pad', 8).clamp(0, 32);
     final search = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: IgnorePointer(child: SearchBox()),
@@ -301,7 +318,7 @@ class HomeSettingsPage extends StatelessWidget {
                         opts.n('effect', 0),
                         opts.n('effect', 0) == 0 ? 0 : 0.22,
                         GridView.builder(
-                          padding: const EdgeInsets.only(top: 8),
+                          padding: EdgeInsets.fromLTRB(pad, 8, pad, 0),
                           physics: const NeverScrollableScrollPhysics(),
                           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                               crossAxisCount: opts.columns, mainAxisExtent: s + 34),
@@ -313,15 +330,25 @@ class HomeSettingsPage extends StatelessWidget {
                                 width: s,
                                 height: s,
                                 decoration: ShapeDecoration(
-                                    shape: iconShape(s, BorderSide.none), color: color),
+                                    shape: iconShape(s, BorderSide.none), color: color,
+                                    shadows: [
+                                      if (opts.b('iconShadow'))
+                                        const BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 4))
+                                    ]),
                                 child: Icon(icon, size: s * 0.55, color: Colors.white),
                               ),
                               const SizedBox(height: 4),
-                              Text(name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 12 * opts.d('label', 1).clamp(.6, 1.4))),
+                              if (opts.b('labelOn', true))
+                                Text(name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 12 * opts.d('label', 1).clamp(.6, 1.4),
+                                        color: opts.n('labelColor', 1) == 0 ? Colors.black : Colors.white,
+                                        shadows: [
+                                          if (opts.b('labelShadow'))
+                                            const Shadow(color: Colors.black, blurRadius: 4)
+                                        ])),
                             ]);
                           },
                         ),
@@ -401,16 +428,28 @@ class HomeSettingsPage extends StatelessWidget {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
                     children: [
-                      pick(Icons.grid_view, const Color(0xFF0EA5A4), 'تخطيط سطح المكتب',
-                          'عدد الأيقونات المعروضة في الصفحة',
-                          const ['4 × 4', '5 × 5', '6 × 6'], opts.columns - 4, (i) {
-                        opts.set('cols', i + 4);
-                        opts.set('rows', i + 4);
-                      }),
+                      pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
+                          'عدد الأيقونات في الصف الواحد',
+                          const ['4', '5', '6'], opts.columns - 4,
+                          (i) => opts.set('cols', i + 4)),
+                      pick(Icons.view_agenda, const Color(0xFF0EA5A4), 'صفوف الشبكة',
+                          'عدد صفوف الأيقونات في الصفحة',
+                          const ['4', '5', '6'], opts.rows - 4,
+                          (i) => opts.set('rows', i + 4)),
+                      slide(Icons.padding, const Color(0xFF64748B), 'الحشو',
+                          'المسافة حول شبكة الأيقونات', 'pad', 8, 0, 32,
+                          (x) => '${x.round()}dp'),
                       slide(Icons.apps, const Color(0xFFF97316), 'حجم الرمز',
                           'تعديل حجم أيقونات التطبيقات', 'icon', 1, .7, 1.3, percent),
+                      toggle(Icons.label, const Color(0xFF3B82F6), 'التسمية',
+                          'إظهار أسماء التطبيقات تحت الرموز', 'labelOn', true),
                       slide(Icons.text_fields, const Color(0xFF3B82F6), 'حجم التسمية',
                           'تعديل حجم خط أسماء التطبيقات', 'label', 1, .6, 1.4, percent),
+                      pick(Icons.format_color_text, const Color(0xFF64748B), 'لون التسمية',
+                          'لون أسماء التطبيقات', const ['أسود', 'أبيض'],
+                          opts.n('labelColor', 1), (i) => opts.set('labelColor', i)),
+                      toggle(Icons.text_format, const Color(0xFF1F2937), 'ظل التسمية',
+                          'ظل خلف أسماء التطبيقات لتوضيحها', 'labelShadow'),
                       pick(Icons.palette, const Color(0xFFEC4899), 'أسلوب الرمز',
                           'شكل أيقونات التطبيقات',
                           const ['الأصلي', 'دائري', 'مستدير', 'مربع', 'ماسي', 'انسيابي'],
@@ -444,11 +483,15 @@ class HomeSettingsPage extends StatelessWidget {
                           'ظل تحت شريط البحث', 'shadow'),
                       toggle(Icons.contrast, const Color(0xFF1F2937), 'شعار أحادي اللون',
                           'شعار Google بلون واحد', 'mono'),
+                      toggle(Icons.wb_sunny, const Color(0xFFFFC53D), 'الطقس في البحث',
+                          'إظهار الطقس داخل شريط البحث', 'weather'),
+                      toggle(Icons.calendar_month, const Color(0xFF8B2CF5), 'التاريخ في البحث',
+                          'إظهار التاريخ داخل شريط البحث', 'date'),
                       toggle(Icons.mic, const Color(0xFFEF4444), 'البحث الصوتي',
                           'زر الميكروفون في شريط البحث', 'voice', true),
                       toggle(Icons.shop, const Color(0xFF22C55E), 'متجر Play',
                           'زر المتجر في شريط البحث', 'store'),
-                      pick(Icons.wb_sunny, const Color(0xFFFFC53D), 'وحدة الطقس',
+                      pick(Icons.thermostat, const Color(0xFFFFC53D), 'وحدة الطقس',
                           'مقدّم من Open-Meteo، الموقع تلقائي',
                           const ['مئوية', 'فهرنهايت'], opts.b('f') ? 1 : 0,
                           (i) => opts.set('f', i == 1)),
@@ -457,6 +500,8 @@ class HomeSettingsPage extends StatelessWidget {
                           (x) => '${x.round()}dp'),
                       card(Icons.auto_awesome, const Color(0xFF8B2CF5),
                           'تطبيقات مصغّرة بالذكاء الاصطناعي', 'قريباً'),
+                      toggle(Icons.wallpaper, const Color(0xFF38BDF8), 'تحريك الخلفية',
+                          'تتحرك الخلفية مع تمرير الصفحات', 'wallScroll'),
                       pick(Icons.waves, const Color(0xFF22C55E), 'تأثير التمرير',
                           'حركة الصفحات عند التمرير بينها، وآخرها الموجة الحية',
                           effects, opts.n('effect', 0), (i) => opts.set('effect', i)),
@@ -467,6 +512,16 @@ class HomeSettingsPage extends StatelessWidget {
                           (i) => opts.set('dots', i)),
                       toggle(Icons.new_releases, const Color(0xFFEF4444),
                           'إضافة الاختصارات تلقائياً', 'تظهر عند فتح المشغل من جديد', 'auto'),
+                      toggle(Icons.lock, const Color(0xFF1F2937), 'قفل سطح المكتب',
+                          'منع نقل أو حذف الرموز والمصغرات', 'lock'),
+                      toggle(Icons.layers, const Color(0xFF64748B), 'إظهار الظل',
+                          'ظل تحت رموز سطح المكتب', 'iconShadow'),
+                      toggle(Icons.dashboard_customize, const Color(0xFF8B2CF5),
+                          'تداخل المصغرات', 'السماح للمصغرات بالتداخل', 'overlap'),
+                      toggle(Icons.padding, const Color(0xFF0EA5A4), 'تداخل الحشو',
+                          'السماح بالتداخل مع حشو الشبكة', 'overlapPad'),
+                      toggle(Icons.zoom_in, const Color(0xFFEC4899), 'تأثير تكبير الخلفية',
+                          'تكبير الخلفية عند فتح التطبيقات', 'wallZoom'),
                     ],
                   ),
                 ),
