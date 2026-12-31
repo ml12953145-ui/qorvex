@@ -112,6 +112,13 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_SETTINGS))
                         result.success(null)
                     }
+                    "voice" -> {
+                        try {
+                            startActivity(Intent("android.speech.action.WEB_SEARCH"))
+                        } catch (e: android.content.ActivityNotFoundException) {
+                        }
+                        result.success(null)
+                    }
                     "homeSettings" -> {
                         startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                         result.success(null)

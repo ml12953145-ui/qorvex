@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core.dart';
 import 'config.dart';
+import 'home_options.dart';
+import 'icon.dart';
 import '../studios/info.dart';
 import 'media.dart';
 import 'menu_settings.dart';
@@ -21,7 +23,7 @@ final homeData = HomeData();
 class HomeData extends ChangeNotifier {
   List<List<String>> pages = [[]];
   bool loaded = false;
-  static int slots(int page) => page == 0 ? 8 : 20;
+  static int slots(int page) => page == 0 ? opts.columns * 2 : opts.columns * opts.rows;
 
   List<String> page(int i) => [
         for (var s = 0; s < slots(i); s++)
@@ -43,6 +45,27 @@ class HomeData extends ChangeNotifier {
       }
     } catch (_) {}
     loaded = apps.isNotEmpty;
+    if (loaded) {
+      final ids = [for (final a in apps) a['package'] as String];
+      final known = p.getStringList('known');
+      if (known != null && opts.b('auto')) {
+        for (final id in ids.where((id) => !known.contains(id))) {
+          var at = -1;
+          for (var i = 0; i < pages.length && at < 0; i++) {
+            if (page(i).contains('')) at = i;
+          }
+          if (at < 0) {
+            pages.add([]);
+            at = pages.length - 1;
+          }
+          final list = page(at);
+          list[list.indexOf('')] = id;
+          pages[at] = list;
+        }
+        await p.setString('homepages', jsonEncode(pages));
+      }
+      await p.setStringList('known', ids);
+    }
     notifyListeners();
   }
 
@@ -77,6 +100,7 @@ class _HomeState extends State<Home> {
 
   Future<void> start() async {
     await launcher.load();
+    await opts.load();
     final p = await SharedPreferences.getInstance();
     var list = <Map>[];
     try {
@@ -287,14 +311,13 @@ class _HomeState extends State<Home> {
                 isLabelVisible: set.contains(a['package']),
                 smallSize: 11,
                 child: child),
-            child: Image.memory(a['icon'] as Uint8List,
-                width: 54, height: 54, gaplessPlayback: true),
+            child: iconView(a['icon'] as Uint8List, 50 * opts.d('icon', 1)),
           ),
           if (label)
             Text(a['name'] as String,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11)),
+                style: TextStyle(fontSize: 11 * opts.d('label', 1))),
         ]),
       );
 
@@ -324,7 +347,7 @@ class _HomeState extends State<Home> {
         height: 132,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(opts.d('card', 22)),
             border: Border.all(color: Colors.white24),
             gradient: const LinearGradient(
                 begin: Alignment.topRight,
@@ -354,7 +377,7 @@ class _HomeState extends State<Home> {
                               style: const TextStyle(fontSize: 11, color: Colors.white70)),
                       ]),
                 ),
-                Text('${(now['temperature_2m'] as num).round()}°',
+                Text('${(opts.b('f') ? (now['temperature_2m'] as num) * 9 / 5 + 32 : now['temperature_2m'] as num).round()}°',
                     style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w200)),
               ]),
       ),
@@ -368,7 +391,7 @@ class _HomeState extends State<Home> {
           decoration: frost(),
           child: child));
 
-  Widget header(BuildContext context) => Column(children: [
+  Widget header() => Column(children: [
         weather(),
         const SizedBox(height: 10),
         StreamBuilder(
@@ -376,37 +399,44 @@ class _HomeState extends State<Home> {
             builder: (c, _) {
               final now = DateTime.now();
               return Column(children: [
-                Text(
-                    '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                Text('${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
                     style: const TextStyle(fontSize: 44, fontWeight: FontWeight.bold)),
                 Text(MaterialLocalizations.of(c).formatFullDate(now)),
               ]);
             }),
-        const SizedBox(height: 50),
-        Container(decoration: frost(), padding: const EdgeInsets.all(8), child: const MediaCard()),
+        const SizedBox(height: 30),
+        Container(decoration: frost(opts.d('card', 22)), padding: const EdgeInsets.all(8), child: const MediaCard()),
         const SizedBox(height: 10),
-        Container(
-          decoration: frost(30),
-          child: TextField(
-            textInputAction: TextInputAction.search,
-            onSubmitted: (q) => designChannel.invokeMethod('openUrl',
-                Uri.https('www.google.com', '/search', {'q': q}).toString()),
-            decoration: InputDecoration(
-                border: InputBorder.none,
-                hintText: 'البحث هنا...',
-                prefixIcon: const Icon(Icons.search),
-),
-          ),
-        ),
-        const SizedBox(height: 14),
       ]);
+
+  Widget indicator() {
+    final count = homeData.pages.length;
+    final kind = opts.n('dots', 2);
+    if (kind == 0) return const SizedBox(height: 6);
+    if (kind == 3) return Text('${widget.index + 1} / $count');
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      for (var p = 0; p < count; p++)
+        Container(
+          margin: const EdgeInsets.all(3),
+          width: kind == 1 ? 22 : 7,
+          height: kind == 1 ? 3 : 7,
+          decoration: BoxDecoration(
+              color: p == widget.index ? Colors.white : Colors.white30,
+              borderRadius: BorderRadius.circular(4)),
+        ),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([launcher, homeData]),
+        listenable: Listenable.merge([launcher, homeData, opts]),
         builder: (context, _) {
           if (widget.index >= homeData.pages.length) return const SizedBox();
           final ids = homeData.page(widget.index);
+          final place = opts.n('search', 2);
+          final first = widget.index == 0;
+          final top = place == 4 || (place == 2 && first);
+          final bottom = place == 5 || (place == 3 && first);
           return Listener(
             // Swipe up opens the app drawer.
             onPointerDown: (e) {
@@ -420,38 +450,33 @@ class _HomeState extends State<Home> {
             child: Column(children: [
               Expanded(
                 child: ListView(padding: const EdgeInsets.all(14), children: [
-                  if (widget.index == 0) header(context),
+                  if (top) const SearchBox(),
+                  if (first) header(),
                   GridView.count(
-                    crossAxisCount: 4,
+                    crossAxisCount: opts.columns,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    childAspectRatio: 0.85,
+                    childAspectRatio: opts.columns == 4 ? .8 : .68,
                     children: [
                       for (final (i, id) in ids.indexed) slot(i, id),
-                      if (widget.index == 0) settingsTile(widget.openSettings, 54),
+                      if (first) settingsTile(widget.openSettings, 50),
                     ],
                   ),
                 ]),
               ),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                for (var p = 0; p < homeData.pages.length; p++)
-                  Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: CircleAvatar(
-                        radius: 3.5,
-                        backgroundColor: p == widget.index ? Colors.white : Colors.white30),
-                  ),
+              if (bottom) const Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
+              indicator(),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                for (final (i, a) in dock.indexed) ...[
+                  if (i == 2) allApps(),
+                  icon(a, label: false),
+                ],
+                if (dock.length < 3) allApps(),
               ]),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                  for (final (i, a) in dock.indexed) ...[
-                    if (i == 2) allApps(),
-                    icon(a, label: false),
-                  ],
-                  if (dock.length < 3) allApps(),
-                ]),
-              ),
+              if (place == 1)
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
+              else
+                const SizedBox(height: 10),
             ]),
           );
         },

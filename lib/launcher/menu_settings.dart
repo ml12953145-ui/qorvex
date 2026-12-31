@@ -4,6 +4,7 @@ import '../data/store.dart';
 import '../features/onboarding.dart';
 import '../studios/info.dart';
 import 'config.dart';
+import 'home_options.dart';
 import 'phone.dart';
 import 'settings_screen.dart';
 import 'themes.dart';
@@ -15,6 +16,8 @@ void openSettings(BuildContext context, Store store) => Navigator.push(
     context,
     MaterialPageRoute(
         builder: (_) => Scaffold(
+            // Fixed bar, so the back arrow never scrolls away.
+            appBar: AppBar(leading: const BackButton(), title: const Text('إعدادات التطبيق')),
             body: SafeArea(
                 child: ListView(children: [SettingsSections(store: store)])))));
 
@@ -69,10 +72,9 @@ class SettingsSections extends StatelessWidget {
     }
 
     final sections = <Item>[
-      (Icons.phone_android, 'الشاشة الرئيسية', () => page('الشاشة الرئيسية', [
-            (Icons.image, 'الخلفية', () => tab(6)),
-            (Icons.dock, 'الشريط السفلي', () => tab(1)),
-          ])),
+      (Icons.phone_android, 'الشاشة الرئيسية', () => push(const HomeSettingsPage())),
+      (Icons.image, 'الخلفية', () => tab(6)),
+      (Icons.dock, 'الشريط السفلي', () => tab(1)),
       (Icons.apps, 'قائمة التطبيقات', () => tab(0)),
       (Icons.folder, 'المجلدات', () => tab(2)),
       (Icons.search, 'البحث', null),
@@ -100,10 +102,6 @@ class SettingsSections extends StatelessWidget {
         () => tab(6),
         () => tab(3),
         () => native.invokeMethod('homeSettings'),
-      ]),
-      Row(children: const [
-        BackButton(),
-        Text('إعدادات التطبيق', style: TextStyle(fontSize: 20)),
       ]),
       for (final (i, (icon, title, go)) in sections.indexed)
         ListTile(
