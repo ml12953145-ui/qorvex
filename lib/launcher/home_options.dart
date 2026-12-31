@@ -120,7 +120,6 @@ Widget pageEffect(int effect, double t, Widget child) {
 class HomeSettingsPage extends StatelessWidget {
   const HomeSettingsPage({super.key});
 
-  // One setting = one card: colored icon, title, explanation, then its control.
   Widget card(IconData icon, Color color, String title, String subtitle,
           {Widget? trailing, Widget? child}) =>
       Container(
@@ -156,7 +155,6 @@ class HomeSettingsPage extends StatelessWidget {
         ),
       );
 
-  // Choices in one sideways-scrolling row, never a big block of chips.
   Widget chips(List<String> labels, int value, void Function(int) set) =>
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -196,14 +194,19 @@ class HomeSettingsPage extends StatelessWidget {
   Widget toggle(IconData icon, Color color, String title, String subtitle, String k,
           [bool def = false]) =>
       card(icon, color, title, subtitle,
-          trailing: Switch(
-              value: opts.b(k, def), onChanged: (v) => opts.set(k, v)));
+          trailing: Switch(value: opts.b(k, def), onChanged: (v) => opts.set(k, v)));
 
   String percent(double x) => '${(x * 100).round()}%';
 
   Widget preview(BuildContext context) {
     final s = 52 * opts.d('icon', 1).clamp(.7, 1.3);
     final now = DateTime.now();
+    final place = opts.n('search', 2);
+    // Not const: a const SearchBox never repaints when its settings change.
+    final search = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: IgnorePointer(child: SearchBox()),
+    );
     Widget button(double top, double height, {required bool left}) => Positioned(
         top: top,
         left: left ? 0 : null,
@@ -256,73 +259,99 @@ class HomeSettingsPage extends StatelessWidget {
                         const CircleAvatar(radius: 9, backgroundColor: Colors.black),
                       ]),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 18, 28, 4),
+                    // Clock and weather live in a widget card, so its corner
+                    // radius setting is visible here.
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(28),
+                        borderRadius: BorderRadius.circular(opts.d('card', 22)),
+                      ),
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('${now.hour % 12 == 0 ? 12 : now.hour % 12}:${now.minute.toString().padLeft(2, '0')}',
-                              style: const TextStyle(fontSize: 52, fontWeight: FontWeight.w300)),
+                              style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w300)),
                           Text('${now.day}/${now.month}/${now.year}',
                               style: TextStyle(fontSize: 14, color: Colors.white.withAlpha(180))),
                         ]),
                         const Spacer(),
                         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                           Row(mainAxisSize: MainAxisSize.min, children: [
-                            const Icon(Icons.wb_sunny, color: Color(0xFFFFC53D), size: 30),
+                            const Icon(Icons.wb_sunny, color: Color(0xFFFFC53D), size: 28),
                             const SizedBox(width: 6),
                             Text(opts.b('f') ? '64°' : '18°',
-                                style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w300)),
+                                style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w300)),
                           ]),
                           Text('غائم جزئياً',
                               style: TextStyle(fontSize: 14, color: Colors.white.withAlpha(180))),
                         ]),
                       ]),
                     ),
-                    if (opts.n('search', 2) != 0)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 14),
-                        child: IgnorePointer(child: SearchBox()),
-                      ),
+                    if (place == 2 || place == 4) search,
                     Expanded(
-                      child: GridView.builder(
-                        padding: const EdgeInsets.only(top: 8),
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: opts.columns, mainAxisExtent: s + 34),
-                        itemCount: opts.columns * 3,
-                        itemBuilder: (_, i) {
-                          final (icon, color, name) = sampleApps[i % sampleApps.length];
-                          return Column(children: [
-                            Container(
-                              width: s,
-                              height: s,
-                              decoration: ShapeDecoration(
-                                  shape: iconShape(s, BorderSide.none), color: color),
-                              child: Icon(icon, size: s * 0.55, color: Colors.white),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12 * opts.d('label', 1).clamp(.6, 1.4))),
-                          ]);
+                      // A hint of the page effect, as if mid-swipe.
+                      child: pageEffect(
+                        opts.n('effect', 0),
+                        opts.n('effect', 0) == 0 ? 0 : 0.22,
+                        GridView.builder(
+                          padding: const EdgeInsets.only(top: 8),
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: opts.columns, mainAxisExtent: s + 34),
+                          itemCount: opts.columns * 3,
+                          itemBuilder: (_, i) {
+                            final (icon, color, name) = sampleApps[i % sampleApps.length];
+                            return Column(children: [
+                              Container(
+                                width: s,
+                                height: s,
+                                decoration: ShapeDecoration(
+                                    shape: iconShape(s, BorderSide.none), color: color),
+                                child: Icon(icon, size: s * 0.55, color: Colors.white),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 12 * opts.d('label', 1).clamp(.6, 1.4))),
+                            ]);
+                          },
+                        ),
+                      ),
+                    ),
+                    if (place == 3 || place == 5) search,
+                    // Page indicator in the chosen style.
+                    SizedBox(
+                      height: 22,
+                      child: Center(
+                        child: switch (opts.n('dots', 2)) {
+                          1 => Container(
+                              width: 90,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(2))),
+                          2 => Row(mainAxisSize: MainAxisSize.min, children: [
+                              for (var i = 0; i < 3; i++)
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                                  decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: i == 0 ? Colors.white : Colors.white38),
+                                ),
+                            ]),
+                          3 => const Text('1 / 3', style: TextStyle(fontSize: 13)),
+                          _ => const SizedBox.shrink(),
                         },
                       ),
                     ),
-                    if (opts.n('dots', 2) == 2)
-                      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        for (var i = 0; i < 3; i++)
-                          Container(
-                            width: 7,
-                            height: 7,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: i == 0 ? Colors.white : Colors.white38),
-                          ),
-                      ]),
+                    if (place == 1) search,
                     Container(
-                      margin: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                      margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
                           color: Colors.white12, borderRadius: BorderRadius.circular(24)),
