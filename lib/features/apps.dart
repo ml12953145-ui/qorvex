@@ -21,6 +21,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   static List<Map> cache = [];
   List<Map> apps = cache;
   String query = '';
+  double offset = 0;
   String? message = 'جاري تحميل التطبيقات...';
   int get columns => launcher.columns;
   double get size => launcher.size;
@@ -129,9 +130,36 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   }
 
   Widget drawer(int count, Widget Function(int) item) {
+    Widget cell(int i) {
+      final child = item(i);
+      if (launcher.effect == 0 || launcher.horizontal) return child;
+      final h = MediaQuery.sizeOf(context).height;
+      final center = (i ~/ columns) * (size + 40) + (size + 40) / 2 - offset;
+      final d = ((center - h / 2) / h).clamp(-1.0, 1.0);
+      return switch (launcher.effect) {
+        1 => Transform.translate(
+            offset: Offset(d * d * 36 * (i % 2 == 0 ? 1 : -1), 0), child: child),
+        2 => Transform.scale(scale: 1 - d.abs() * .28, child: child),
+        _ => Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, .001)
+              ..rotateX(d * .7),
+            child: child),
+      };
+    }
+
     if (!launcher.horizontal) {
-      return GridView.builder(
-          gridDelegate: grid, itemCount: count, itemBuilder: (_, i) => item(i));
+      return NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n is ScrollUpdateNotification) {
+            setState(() => offset = n.metrics.pixels);
+          }
+          return false;
+        },
+        child: GridView.builder(
+            gridDelegate: grid, itemCount: count, itemBuilder: (_, i) => cell(i)),
+      );
     }
     final per = columns * 4;
     return PageView.builder(
@@ -235,6 +263,16 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       if (!searching) return !inFolders.contains(id);
       return (a['name'] as String).toLowerCase().contains(query.toLowerCase());
     }).toList();
+    if (!searching && launcher.sortMode > 0) {
+      int score(Map a) {
+        final u = launcher.uses[a['package']] ?? const [0, 0, 0, 0];
+        return launcher.sortMode == 1
+            ? u[DateTime.now().hour ~/ 6]
+            : u.fold(0, (x, y) => x + y);
+      }
+
+      shown.sort((a, b) => score(b).compareTo(score(a)));
+    }
     final names = searching ? <String>[] : folders.keys.toList();
     final docked = launcher.dockOn
         ? byIds(launcher.shownDock).take(launcher.dockMax).toList()
@@ -309,8 +347,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
               color: Colors.white10, borderRadius: BorderRadius.circular(24)),
           child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                for (final a in docked)
+              children: [for (final a in docked)
                   GestureDetector(
                     onTap: () => open(a),
                     onLongPress: () => menu(a),
