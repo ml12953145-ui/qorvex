@@ -89,6 +89,7 @@ class _HomeState extends State<Home> {
   SharedPreferences? prefs;
   Offset? down;
   bool dragging = false;
+  bool showApps = false;
 
   @override
   void initState() {
@@ -217,14 +218,9 @@ class _HomeState extends State<Home> {
         return SafeArea(
           child: ListView(shrinkWrap: true, children: [
             item(Icons.swap_horiz, 'استبدال', () => pick(slot)),
-            item(Icons.remove_circle_outline, 'إزالة من الشاشة',
-                () => set(slot, '')),
-            item(
-                Icons.dock,
-                docked ? 'إزالة من الشريط' : 'إضافة للشريط',
-                () => launcher.change(() => docked
-                    ? launcher.dock.remove(id)
-                    : launcher.dock.add(id))),
+            item(Icons.remove_circle_outline, 'إزالة من الشاشة', () => set(slot, '')),
+            item(Icons.dock, docked ? 'إزالة من الشريط' : 'إضافة للشريط',
+                () => launcher.change(() => docked ? launcher.dock.remove(id) : launcher.dock.add(id))),
             item(Icons.arrow_forward, 'نقل لصفحة أخرى', () {
               homeData.change(() {
                 var target = -1;
@@ -248,11 +244,8 @@ class _HomeState extends State<Home> {
             item(Icons.add_box_outlined, 'إضافة صفحة',
                 () => homeData.change(() => homeData.pages.add([]))),
             if (widget.index > 0)
-              item(
-                  Icons.delete_sweep,
-                  'حذف هذه الصفحة',
-                  () => homeData
-                      .change(() => homeData.pages.removeAt(widget.index))),
+              item(Icons.delete_sweep, 'حذف هذه الصفحة',
+                  () => homeData.change(() => homeData.pages.removeAt(widget.index))),
             item(Icons.info_outline, 'معلومات التطبيق',
                 () => designChannel.invokeMethod('appInfo', id)),
             item(Icons.delete_outline, 'إلغاء التثبيت',
@@ -267,7 +260,6 @@ class _HomeState extends State<Home> {
     final a = find(id);
     return DragTarget<int>(
       onAcceptWithDetails: (d) {
-        // A long press released in place opens the menu; a drag swaps.
         if (d.data == i) {
           options(i, id);
           return;
@@ -283,16 +275,13 @@ class _HomeState extends State<Home> {
       builder: (_, over, __) {
         if (a == null) {
           return IconButton(
-              icon: Icon(Icons.add,
-                  color: over.isEmpty ? Colors.white12 : Colors.white),
+              icon: Icon(Icons.add, color: over.isEmpty ? Colors.white12 : Colors.white),
               onPressed: () => pick(i));
         }
         return LongPressDraggable<int>(
           data: i,
           onDragStarted: () => dragging = true,
-          feedback: Material(
-              type: MaterialType.transparency,
-              child: icon(a, label: false)),
+          feedback: Material(type: MaterialType.transparency, child: icon(a, label: false)),
           childWhenDragging: Opacity(opacity: 0.3, child: icon(a)),
           child: icon(a),
         );
@@ -306,9 +295,7 @@ class _HomeState extends State<Home> {
           ValueListenableBuilder(
             valueListenable: badges,
             builder: (_, set, child) => Badge(
-                isLabelVisible: set.contains(a['package']),
-                smallSize: 11,
-                child: child),
+                isLabelVisible: set.contains(a['package']), smallSize: 11, child: child),
             child: iconView(a['icon'] as Uint8List, 50 * opts.d('icon', 1)),
           ),
           if (label)
@@ -383,11 +370,7 @@ class _HomeState extends State<Home> {
   }
 
   Widget card(Widget child) => Expanded(
-      child: Container(
-          height: 104,
-          padding: const EdgeInsets.all(8),
-          decoration: frost(),
-          child: child));
+      child: Container(height: 104, padding: const EdgeInsets.all(8), decoration: frost(), child: child));
 
   Widget header() => Column(children: [
         weather(),
@@ -425,6 +408,30 @@ class _HomeState extends State<Home> {
     ]);
   }
 
+  bool get emptyHome => opts.b('homeEmpty');
+
+  Widget allApps() => InkWell(
+        onTap: () {
+          if (emptyHome) {
+            setState(() => showApps = !showApps);
+          } else {
+            widget.openApps();
+          }
+        },
+        onLongPress: () {
+          final next = !emptyHome;
+          opts.set('homeEmpty', next);
+          setState(() => showApps = !next);
+        },
+        child: Container(
+            width: 58,
+            height: 58,
+            decoration: frost(29),
+            child: Icon(emptyHome
+                ? (showApps ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up)
+                : Icons.apps)),
+      );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([launcher, homeData, opts]),
@@ -435,58 +442,64 @@ class _HomeState extends State<Home> {
           final first = widget.index == 0;
           final top = place == 4 || (place == 2 && first);
           final bottom = place == 5 || (place == 3 && first);
+          final hidden = emptyHome && !showApps;
           return Listener(
-            // Swipe up opens the app drawer.
             onPointerDown: (e) {
               down = e.position;
               dragging = false;
             },
             onPointerUp: (e) {
               final d = e.position - (down ?? e.position);
-              if (!dragging && d.dy < -140 && d.dx.abs() < 80) widget.openApps();
+              if (dragging || d.dx.abs() >= 80) return;
+              if (d.dy < -140) {
+                if (hidden) {
+                  setState(() => showApps = true);
+                } else {
+                  widget.openApps();
+                }
+              } else if (d.dy > 140 && emptyHome && showApps) {
+                setState(() => showApps = false);
+              }
             },
-            child: Column(children: [
-              Expanded(
-                child: ListView(padding: const EdgeInsets.all(14), children: [
-                  // Not const: search settings must repaint the bar.
-                  if (top) SearchBox(),
-                  if (first) header(),
-                  GridView.count(
-                    crossAxisCount: opts.columns,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    childAspectRatio: opts.columns == 4 ? .8 : .68,
-                    children: [
-                      for (final (i, id) in ids.indexed) slot(i, id),
-                      if (first) settingsTile(widget.openSettings, 50),
-                    ],
-                  ),
-                ]),
-              ),
-              if (bottom)
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
-              indicator(),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                for (final (i, a) in dock.indexed) ...[
-                  if (i == 2) allApps(),
-                  icon(a, label: false),
-                ],
-                if (dock.length < 3) allApps(),
-              ]),
-              if (place == 1)
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
-              else
-                const SizedBox(height: 10),
-            ]),
+            child: hidden
+                ? Column(children: [
+                    const Spacer(),
+                    allApps(),
+                    const SizedBox(height: 18),
+                  ])
+                : Column(children: [
+                    Expanded(
+                      child: ListView(padding: const EdgeInsets.all(14), children: [
+                        if (top) SearchBox(),
+                        if (first) header(),
+                        GridView.count(
+                          crossAxisCount: opts.columns,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          childAspectRatio: opts.columns == 4 ? .8 : .68,
+                          children: [
+                            for (final (i, id) in ids.indexed) slot(i, id),
+                            if (first) settingsTile(widget.openSettings, 50),
+                          ],
+                        ),
+                      ]),
+                    ),
+                    if (bottom)
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
+                    indicator(),
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                      for (final (i, a) in dock.indexed) ...[
+                        if (i == 2) allApps(),
+                        icon(a, label: false),
+                      ],
+                      if (dock.length < 3) allApps(),
+                    ]),
+                    if (place == 1)
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
+                    else
+                      const SizedBox(height: 10),
+                  ]),
           );
         },
       );
-
-  Widget allApps() => InkWell(
-      onTap: widget.openApps,
-      child: Container(
-          width: 58,
-          height: 58,
-          decoration: frost(29),
-          child: const Icon(Icons.apps)));
 }
