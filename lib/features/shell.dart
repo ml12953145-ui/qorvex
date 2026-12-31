@@ -19,7 +19,6 @@ class _ShellState extends State<Shell> {
   PageController? pages;
   String shape = '';
 
-  // Endless scrolling starts far from zero and repeats the pages.
   Widget pager(int homes) {
     final count = homes + 2;
     final loop = opts.b('loop');
@@ -45,14 +44,12 @@ class _ShellState extends State<Shell> {
                 openApps: () => go(homes),
                 openSettings: () => openSettings(context, widget.store))
             : i == homes
-                ? Apps(store: widget.store)
+                ? Apps(store: widget.store, onClose: () => go(0))
                 : const InfoPage();
         return AnimatedBuilder(
           animation: controller,
           child: child,
           builder: (_, c) {
-            // Measure the drag in pixels: controller.page can lag behind
-            // during a swipe, which made the effect look dead.
             var t = 0.0;
             if (controller.hasClients &&
                 controller.position.haveDimensions &&
@@ -85,9 +82,7 @@ class _ShellState extends State<Shell> {
             return Scaffold(
               body: Wallpaper(
                 fallback: const [Color(0xFF26262C), Color(0xFF050506)],
-                child: SafeArea(
-                  child: pager(homes),
-                ),
+                child: SafeArea(child: pager(homes)),
               ),
             );
           },
