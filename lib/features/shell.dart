@@ -50,10 +50,19 @@ class _ShellState extends State<Shell> {
         return AnimatedBuilder(
           animation: controller,
           child: child,
-          builder: (_, c) => pageEffect(
-              opts.n('effect', 0),
-              controller.hasClients && controller.position.haveDimensions ? (controller.page ?? 0) - index : 0,
-              c!),
+          builder: (_, c) {
+            // Measure the drag in pixels: controller.page can lag behind
+            // during a swipe, which made the effect look dead.
+            var t = 0.0;
+            if (controller.hasClients &&
+                controller.position.haveDimensions &&
+                controller.position.viewportDimension > 0) {
+              t = controller.position.pixels /
+                      controller.position.viewportDimension -
+                  index;
+            }
+            return pageEffect(opts.n('effect', 0), t, c!);
+          },
         );
       },
     );
