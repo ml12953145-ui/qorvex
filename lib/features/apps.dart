@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +6,7 @@ import '../core.dart';
 import '../launcher/menu_settings.dart';
 import '../data/store.dart';
 import '../launcher/config.dart';
+import '../launcher/home_options.dart';
 import '../launcher/icon.dart';
 import '../launcher/settings_screen.dart';
 
@@ -39,7 +41,9 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     if (apps.isNotEmpty) message = null;
     launcher.apps = apps;
     launcher.addListener(refresh);
+    opts.addListener(refresh);
     launcher.load();
+    opts.load();
     load();
   }
 
@@ -47,6 +51,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     launcher.removeListener(refresh);
+    opts.removeListener(refresh);
     super.dispose();
   }
 
@@ -81,7 +86,39 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           ...apps.where((a) => a['package'] == id && !hidden.contains(id))
       ];
 
-  Widget icon(Map a, double s) => iconView(a['icon'] as Uint8List, s);
+  /// The drawer icon, with the glow chosen in app list settings.
+  Widget icon(Map a, double s) {
+    final base = opts.d('drawerGlow', 0).clamp(0.0, 22.0);
+    if (base == 0) return iconView(a['icon'] as Uint8List, s);
+    final mode = opts.n('drawerGlowMode', 0);
+    final seed = (a['package'] as String).hashCode % 360;
+    return LiveFx(builder: (t) {
+      final glow = switch (mode) {
+        1 => base * (.45 + .55 * t),
+        4 => base * (.3 + .7 * sin(((t + seed / 360) % 1) * pi)),
+        _ => base,
+      };
+      final color = mode == 2
+          ? hueColor(t * 360 + seed, .95, .6)
+          : hueColor(opts.d('drawerGlowHue', 280), .9, .6);
+      return Container(
+        width: s,
+        height: s,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(s * .3),
+          boxShadow: [
+            BoxShadow(color: color, blurRadius: glow, spreadRadius: glow / 4),
+            if (opts.b('drawerGlowDouble'))
+              BoxShadow(
+                  color: color.withAlpha(150),
+                  blurRadius: glow * 2.2,
+                  spreadRadius: glow / 2),
+          ],
+        ),
+        child: iconView(a['icon'] as Uint8List, s),
+      );
+    });
+  }
 
   Widget tile(Widget picture, String name,
           {required VoidCallback onTap, required VoidCallback onLongPress}) =>
@@ -99,7 +136,11 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                   textDirection: RegExp(r'^[A-Za-z0-9]').hasMatch(name)
                       ? TextDirection.ltr
                       : TextDirection.rtl,
-                  style: TextStyle(fontSize: launcher.labelSize)),
+                  style: TextStyle(
+                      fontSize: launcher.labelSize,
+                      color: hueColor(opts.d('drawerLabelHue', 0),
+                          opts.d('drawerLabelSat', 0),
+                          opts.d('drawerLabelLight', 1)))),
             ),
         ]),
       );
@@ -253,6 +294,36 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
+  /// Entrance zoom chosen in app list settings.
+  Widget entrance(Widget child) {
+    final mode = opts.n('drawerZoom', 0);
+    if (mode == 0) return child;
+    final power = opts.d('drawerZoomPower', .12).clamp(0.0, .35);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 480),
+      curve: Curves.easeOutCubic,
+      builder: (_, t, child) {
+        final left = 1 - t;
+        var scale = 1.0, angle = 0.0, opacity = 1.0;
+        switch (mode) {
+          case 1: scale = 1 - power * left;
+          case 2: scale = 1 + power * left;
+          case 3: scale = 1 - power * sin(t * pi);
+          case 4: angle = power * left;
+          case 5: opacity = t; scale = 1 - power * left;
+          case 6: scale = 1 - power * sin(left * pi / 2);
+        }
+        return Opacity(
+          opacity: opacity.clamp(0.0, 1.0),
+          child: Transform.scale(
+              scale: scale, child: Transform.rotate(angle: angle, child: child)),
+        );
+      },
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final searching = query.isNotEmpty;
@@ -277,47 +348,51 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final docked = launcher.dockOn
         ? byIds(launcher.shownDock).take(launcher.dockMax).toList()
         : <Map>[];
-
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.all(12),
-        child: TextField(
-          autofocus: launcher.keyboard,
-          onChanged: (v) => setState(() => query = v),
-          decoration: InputDecoration(
-            hintText: 'ابحث عن تطبيق',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: IconButton(
-                tooltip: 'خيارات اللانشر',
-                icon: const Icon(Icons.tune),
-                onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) =>
-                            LauncherSettings(store: widget.store)))),
-            border:
-                OutlineInputBorder(borderRadius: BorderRadius.circular(30)),
-          ),
+    final place = opts.n('drawerSearch', 0);
+    final tint = hueColor(opts.d('drawerHue', 260), opts.d('drawerSat', .5),
+        opts.d('drawerLight', .12));
+    final search = Padding(
+      padding: const EdgeInsets.all(12),
+      child: TextField(
+        autofocus: launcher.keyboard,
+        onChanged: (v) => setState(() => query = v),
+        decoration: InputDecoration(
+          hintText: 'ابحث عن تطبيق',
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: IconButton(
+              tooltip: 'خيارات اللانشر',
+              icon: const Icon(Icons.tune),
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => LauncherSettings(store: widget.store)))),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)),
         ),
       ),
-      if (message != null)
-        Padding(padding: const EdgeInsets.all(24), child: Text(message!)),
-      if (launcher.topUsed && !searching)
-        SizedBox(
-          height: size + 40,
-          child: Row(children: [
-            for (final a in topApps) Expanded(child: appTile(a)),
-          ]),
-        ),
-      Expanded(
-        child: drawer(names.length + shown.length + (searching ? 0 : 1), (i) {
-          if (!searching) {
-            if (i == 0) {
-              return settingsTile(() => openSettings(context, widget.store), size,
-                  label: labels);
+    );
+
+    return ColoredBox(
+      color: tint.withAlpha((255 * opts.d('drawerTint', .35)).round()),
+      child: Column(children: [
+        if (place == 0) search,
+        if (message != null)
+          Padding(padding: const EdgeInsets.all(24), child: Text(message!)),
+        if (launcher.topUsed && !searching)
+          SizedBox(
+            height: size + 40,
+            child: Row(children: [
+              for (final a in topApps) Expanded(child: appTile(a)),
+            ]),
+          ),
+        Expanded(
+          child: entrance(drawer(names.length + shown.length + (searching ? 0 : 1), (i) {
+            if (!searching) {
+              if (i == 0) {
+                return settingsTile(() => openSettings(context, widget.store), size,
+                    label: labels);
+              }
+              i--;
             }
-            i--;
-          }
             if (i >= names.length) return appTile(shown[i - names.length]);
             final name = names[i];
             return tile(
@@ -337,24 +412,26 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
               onTap: () => openFolder(name),
               onLongPress: () => openFolder(name),
             );
-        }),
-      ),
-      if (docked.isNotEmpty)
-        Container(
-          margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-              color: Colors.white10, borderRadius: BorderRadius.circular(24)),
-          child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [for (final a in docked)
-                  GestureDetector(
-                    onTap: () => open(a),
-                    onLongPress: () => menu(a),
-                    child: icon(a, 46),
-                  ),
-              ]),
+          })),
         ),
-    ]);
+        if (place == 1) search,
+        if (docked.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+                color: Colors.white10, borderRadius: BorderRadius.circular(24)),
+            child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [for (final a in docked)
+                    GestureDetector(
+                      onTap: () => open(a),
+                      onLongPress: () => menu(a),
+                      child: icon(a, 46),
+                    ),
+                ]),
+          ),
+      ]),
+    );
   }
 }
