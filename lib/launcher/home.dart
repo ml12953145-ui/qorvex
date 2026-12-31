@@ -16,8 +16,6 @@ BoxDecoration frost([double r = 22]) => BoxDecoration(
     borderRadius: BorderRadius.circular(r),
     border: Border.all(color: Colors.white24));
 
-
-
 final homeData = HomeData();
 
 class HomeData extends ChangeNotifier {
@@ -450,7 +448,8 @@ class _HomeState extends State<Home> {
             child: Column(children: [
               Expanded(
                 child: ListView(padding: const EdgeInsets.all(14), children: [
-                  if (top) const SearchBox(),
+                  // Not const: search settings must repaint the bar.
+                  if (top) SearchBox(),
                   if (first) header(),
                   GridView.count(
                     crossAxisCount: opts.columns,
@@ -464,7 +463,8 @@ class _HomeState extends State<Home> {
                   ),
                 ]),
               ),
-              if (bottom) const Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
+              if (bottom)
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
               indicator(),
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                 for (final (i, a) in dock.indexed) ...[
@@ -474,7 +474,7 @@ class _HomeState extends State<Home> {
                 if (dock.length < 3) allApps(),
               ]),
               if (place == 1)
-                const Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
               else
                 const SizedBox(height: 10),
             ]),
