@@ -120,8 +120,9 @@ Widget pageEffect(int effect, double t, Widget child) {
 class HomeSettingsPage extends StatelessWidget {
   const HomeSettingsPage({super.key});
 
-  // One section = one separate card, colored icon, title and explanation.
-  Widget card(IconData icon, Color color, String title, String subtitle, List<Widget> children) =>
+  // One setting = one card: colored icon, title, explanation, then its control.
+  Widget card(IconData icon, Color color, String title, String subtitle,
+          {Widget? trailing, Widget? child}) =>
       Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
@@ -148,45 +149,59 @@ class HomeSettingsPage extends StatelessWidget {
                   Text(subtitle, style: TextStyle(fontSize: 13, color: Colors.white.withAlpha(150))),
                 ]),
               ),
+              ?trailing,
             ]),
-            const SizedBox(height: 8),
-            ...children,
+            if (child != null) ...[const SizedBox(height: 12), child],
           ]),
         ),
       );
 
-  Widget pick(List<String> labels, int value, void Function(int) set) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final (i, l) in labels.indexed)
-          ChoiceChip(label: Text(l), selected: i == value, onSelected: (_) => set(i)),
-      ]));
-
-  Widget slide(String t, String k, double def, double min, double max, String Function(double) show) {
-    final x = opts.d(k, def).clamp(min, max);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text(t)),
-          Text(show(x), style: TextStyle(color: Colors.white.withAlpha(160))),
+  // Choices in one sideways-scrolling row, never a big block of chips.
+  Widget chips(List<String> labels, int value, void Function(int) set) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final (i, l) in labels.indexed)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ChoiceChip(
+                  label: Text(l), selected: i == value, onSelected: (_) => set(i)),
+            ),
         ]),
-        Slider(value: x, min: min, max: max, onChanged: (value) => opts.set(k, value)),
-      ]),
-    );
+      );
+
+  Widget pick(IconData icon, Color color, String title, String subtitle,
+          List<String> labels, int value, void Function(int) set) =>
+      card(icon, color, title, subtitle, child: chips(labels, value, set));
+
+  Widget slide(IconData icon, Color color, String title, String subtitle, String k,
+      double def, double min, double max, String Function(double) show) {
+    final x = opts.d(k, def).clamp(min, max);
+    return card(icon, color, title, subtitle,
+        trailing: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+              color: Colors.white.withAlpha(20), borderRadius: BorderRadius.circular(12)),
+          child: Text(show(x), style: const TextStyle(fontSize: 13)),
+        ),
+        child: Row(children: [
+          const Text('صغير', style: TextStyle(fontSize: 12)),
+          Expanded(
+            child: Slider(value: x, min: min, max: max, onChanged: (v) => opts.set(k, v)),
+          ),
+          const Text('كبير', style: TextStyle(fontSize: 12)),
+        ]));
   }
 
-  Widget toggle(String t, String k, [bool def = false, String? sub]) => SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(t),
-      subtitle: sub == null ? null : Text(sub),
-      value: opts.b(k, def),
-      onChanged: (value) => opts.set(k, value));
+  Widget toggle(IconData icon, Color color, String title, String subtitle, String k,
+          [bool def = false]) =>
+      card(icon, color, title, subtitle,
+          trailing: Switch(
+              value: opts.b(k, def), onChanged: (v) => opts.set(k, v)));
 
   String percent(double x) => '${(x * 100).round()}%';
 
-  // Live preview inside the fixed phone frame; every change shows here at once.
-  Widget preview() {
+  Widget preview(BuildContext context) {
     final s = 52 * opts.d('icon', 1).clamp(.7, 1.3);
     final now = DateTime.now();
     Widget button(double top, double height, {required bool left}) => Positioned(
@@ -231,7 +246,7 @@ class HomeSettingsPage extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
                       child: Stack(alignment: Alignment.center, children: [
                         Row(children: [
-                          Text(TimeOfDay.now().format(TimeOfDay.now().replacing(hour: now.hour, minute: now.minute) == TimeOfDay.now() ? _ctx! : _ctx!),
+                          Text(TimeOfDay.now().format(context),
                               style: const TextStyle(fontSize: 13)),
                           const Spacer(),
                           const Icon(Icons.wifi, size: 15),
@@ -317,8 +332,7 @@ class HomeSettingsPage extends StatelessWidget {
                             width: 46,
                             height: 46,
                             decoration: ShapeDecoration(
-                                shape: iconShape(46, BorderSide.none),
-                                color: sampleApps[i].$2),
+                                shape: iconShape(46, BorderSide.none), color: sampleApps[i].$2),
                             child: Icon(sampleApps[i].$1, size: 25, color: Colors.white),
                           ),
                       ]),
@@ -339,132 +353,112 @@ class HomeSettingsPage extends StatelessWidget {
     );
   }
 
-  static BuildContext? _ctx;
-
   @override
-  Widget build(BuildContext context) {
-    _ctx = context;
-    return Scaffold(
-      appBar: AppBar(title: const Text('الشاشة الرئيسية')),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([opts, launcher]),
-        builder: (context, _) {
-          final bg = Theme.of(context).scaffoldBackgroundColor;
-          final phoneH = MediaQuery.sizeOf(context).height * 0.52;
-          return SafeArea(
-            child: Stack(children: [
-              // Cards scroll underneath the phone and disappear behind it.
-              Positioned.fill(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
-                  children: [
-                    card(Icons.grid_view, const Color(0xFF0EA5A4), 'تخطيط سطح المكتب',
-                        'عدد الأيقونات وحجمها في الشاشة', [
-                      pick(const ['4 × 4', '5 × 5', '6 × 6'], opts.columns - 4, (i) {
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('الشاشة الرئيسية')),
+        body: ListenableBuilder(
+          listenable: Listenable.merge([opts, launcher]),
+          builder: (context, _) {
+            final bg = Theme.of(context).scaffoldBackgroundColor;
+            final phoneH = MediaQuery.sizeOf(context).height * 0.52;
+            return SafeArea(
+              child: Stack(children: [
+                Positioned.fill(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
+                    children: [
+                      pick(Icons.grid_view, const Color(0xFF0EA5A4), 'تخطيط سطح المكتب',
+                          'عدد الأيقونات المعروضة في الصفحة',
+                          const ['4 × 4', '5 × 5', '6 × 6'], opts.columns - 4, (i) {
                         opts.set('cols', i + 4);
                         opts.set('rows', i + 4);
                       }),
-                      slide('حجم الرمز', 'icon', 1, .7, 1.3, percent),
-                      slide('حجم التسمية', 'label', 1, .6, 1.4, percent),
-                    ]),
-                    card(Icons.apps, const Color(0xFFF97316), 'أسلوب الرمز',
-                        'شكل أيقونات التطبيقات', [
-                      pick(const ['الأصلي', 'دائري', 'مستدير', 'مربع', 'ماسي', 'انسيابي'],
+                      slide(Icons.apps, const Color(0xFFF97316), 'حجم الرمز',
+                          'تعديل حجم أيقونات التطبيقات', 'icon', 1, .7, 1.3, percent),
+                      slide(Icons.text_fields, const Color(0xFF3B82F6), 'حجم التسمية',
+                          'تعديل حجم خط أسماء التطبيقات', 'label', 1, .6, 1.4, percent),
+                      pick(Icons.palette, const Color(0xFFEC4899), 'أسلوب الرمز',
+                          'شكل أيقونات التطبيقات',
+                          const ['الأصلي', 'دائري', 'مستدير', 'مربع', 'ماسي', 'انسيابي'],
                           launcher.shape, (i) => launcher.change(() => launcher.shape = i)),
-                    ]),
-                    card(Icons.search, const Color(0xFF8B2CF5), 'شريط بحث سطح المكتب',
-                        'مكان شريط البحث ومظهره', [
-                      pick(searchPlaces, opts.n('search', 2), (i) => opts.set('search', i)),
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: Text('لون الخلفية'),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Wrap(spacing: 10, children: [
-                          for (final (i, c) in barColors.indexed)
-                            GestureDetector(
-                                onTap: () => opts.set('bg', i),
-                                child: CircleAvatar(
-                                    backgroundColor: c,
-                                    child: opts.n('bg', 0) == i
-                                        ? const Icon(Icons.check, color: Colors.grey)
-                                        : null)),
-                        ]),
-                      ),
-                      const Text('لون النص'),
-                      pick(const ['أسود', 'أبيض'], opts.n('text', 1), (i) => opts.set('text', i)),
-                      slide('الشفافية', 'clear', .4, 0, 1, percent),
-                      slide('استدارة الأركان', 'radius', 22, 0, 28, (x) => '${x.round()}dp'),
-                      toggle('إطار سلكي', 'wire'),
-                      toggle('الظل', 'shadow'),
-                      toggle('شعار أحادي اللون', 'mono'),
-                    ]),
-                    card(Icons.add_circle, const Color(0xFF3B82F6), 'إجراءات إضافية',
-                        'أزرار إضافية في شريط البحث', [
-                      toggle('البحث الصوتي', 'voice', true),
-                      toggle('متجر Play', 'store'),
-                    ]),
-                    card(Icons.wb_sunny, const Color(0xFFFFC53D), 'الطقس',
-                        'مقدّم من Open-Meteo', [
-                      pick(const ['مئوية', 'فهرنهايت'], opts.b('f') ? 1 : 0,
+                      pick(Icons.search, const Color(0xFF8B2CF5), 'مكان شريط البحث',
+                          'مكان شريط بحث سطح المكتب', searchPlaces, opts.n('search', 2),
+                          (i) => opts.set('search', i)),
+                      card(Icons.format_color_fill, const Color(0xFF0EA5A4), 'لون خلفية البحث',
+                          'لون خلفية شريط البحث',
+                          child: Wrap(spacing: 10, children: [
+                            for (final (i, c) in barColors.indexed)
+                              GestureDetector(
+                                  onTap: () => opts.set('bg', i),
+                                  child: CircleAvatar(
+                                      backgroundColor: c,
+                                      child: opts.n('bg', 0) == i
+                                          ? const Icon(Icons.check, color: Colors.grey)
+                                          : null)),
+                          ])),
+                      pick(Icons.text_format, const Color(0xFF64748B), 'لون نص البحث',
+                          'لون الكتابة داخل شريط البحث', const ['أسود', 'أبيض'],
+                          opts.n('text', 1), (i) => opts.set('text', i)),
+                      slide(Icons.opacity, const Color(0xFF38BDF8), 'شفافية البحث',
+                          'قدر شفافية شريط البحث', 'clear', .4, 0, 1, percent),
+                      slide(Icons.rounded_corner, const Color(0xFF8B2CF5), 'استدارة أركان البحث',
+                          'استدارة زوايا شريط البحث', 'radius', 22, 0, 28,
+                          (x) => '${x.round()}dp'),
+                      toggle(Icons.crop_square, const Color(0xFF3B82F6), 'إطار سلكي',
+                          'شريط بحث بإطار فقط بدون خلفية', 'wire'),
+                      toggle(Icons.layers, const Color(0xFF64748B), 'الظل',
+                          'ظل تحت شريط البحث', 'shadow'),
+                      toggle(Icons.contrast, const Color(0xFF1F2937), 'شعار أحادي اللون',
+                          'شعار Google بلون واحد', 'mono'),
+                      toggle(Icons.mic, const Color(0xFFEF4444), 'البحث الصوتي',
+                          'زر الميكروفون في شريط البحث', 'voice', true),
+                      toggle(Icons.shop, const Color(0xFF22C55E), 'متجر Play',
+                          'زر المتجر في شريط البحث', 'store'),
+                      pick(Icons.wb_sunny, const Color(0xFFFFC53D), 'وحدة الطقس',
+                          'مقدّم من Open-Meteo، الموقع تلقائي',
+                          const ['مئوية', 'فهرنهايت'], opts.b('f') ? 1 : 0,
                           (i) => opts.set('f', i == 1)),
-                      const ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('الموقع: تلقائي'),
-                          subtitle: Text('اضغط مربع الطقس لتحديثه')),
-                    ]),
-                    card(Icons.widgets, const Color(0xFFEC4899), 'التطبيقات المصغّرة',
-                        'مظهر مربعات التطبيقات المصغرة', [
-                      slide('تدوير الحواف', 'card', 22, 0, 32, (x) => '${x.round()}dp'),
-                      const ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          enabled: false,
-                          title: Text('تطبيقات مصغّرة بالذكاء الاصطناعي'),
-                          subtitle: Text('قريباً')),
-                    ]),
-                    card(Icons.swipe, const Color(0xFF22C55E), 'تأثير التمرير',
-                        'حركة الصفحات عند التمرير بينها', [
-                      pick(effects, opts.n('effect', 0), (i) => opts.set('effect', i)),
-                      toggle('تمرير لا نهائي', 'loop', false, 'اسحب بين الصفحة الأولى والأخيرة'),
-                    ]),
-                    card(Icons.more_horiz, const Color(0xFF64748B), 'مؤشر رقم الصفحة',
-                        'علامة الصفحة الحالية', [
-                      pick(indicators, opts.n('dots', 2), (i) => opts.set('dots', i)),
-                    ]),
-                    card(Icons.new_releases, const Color(0xFFEF4444), 'تطبيقات جديدة',
-                        'ما يحدث عند تثبيت تطبيق جديد', [
-                      toggle('إضافة الاختصارات تلقائياً', 'auto', false,
-                          'تظهر عند فتح المشغل من جديد'),
-                    ]),
-                  ],
+                      slide(Icons.widgets, const Color(0xFFEC4899), 'تدوير حواف المصغرات',
+                          'استدارة زوايا التطبيقات المصغرة', 'card', 22, 0, 32,
+                          (x) => '${x.round()}dp'),
+                      card(Icons.auto_awesome, const Color(0xFF8B2CF5),
+                          'تطبيقات مصغّرة بالذكاء الاصطناعي', 'قريباً'),
+                      pick(Icons.swipe, const Color(0xFF22C55E), 'تأثير التمرير',
+                          'حركة الصفحات عند التمرير بينها', effects, opts.n('effect', 0),
+                          (i) => opts.set('effect', i)),
+                      toggle(Icons.loop, const Color(0xFF0EA5A4), 'تمرير لا نهائي',
+                          'اسحب بين الصفحة الأولى والأخيرة', 'loop'),
+                      pick(Icons.more_horiz, const Color(0xFF64748B), 'مؤشر رقم الصفحة',
+                          'علامة الصفحة الحالية', indicators, opts.n('dots', 2),
+                          (i) => opts.set('dots', i)),
+                      toggle(Icons.new_releases, const Color(0xFFEF4444),
+                          'إضافة الاختصارات تلقائياً', 'تظهر عند فتح المشغل من جديد', 'auto'),
+                    ],
+                  ),
                 ),
-              ),
-              // Fixed phone frame on top; cards slip behind its fade.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: phoneH,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [bg, bg, bg.withAlpha(0)],
-                      stops: const [0, 0.82, 1],
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: phoneH,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [bg, bg, bg.withAlpha(0)],
+                        stops: const [0, 0.82, 1],
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 26),
+                      child: Center(child: preview(context)),
                     ),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 26),
-                    child: Center(child: preview()),
-                  ),
                 ),
-              ),
-            ]),
-          );
-        },
-      ),
-    );
-  }
+              ]),
+            );
+          },
+        ),
+      );
 }
