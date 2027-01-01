@@ -106,6 +106,7 @@ class _HomeState extends State<Home> {
     try {
       list = await installedApps();
     } catch (_) {}
+    if (list.isEmpty) list = launcher.apps;
     if (!mounted) return;
     setState(() {
       prefs = p;
@@ -173,14 +174,19 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Map? find(String id) => apps.where((a) => a['package'] == id).firstOrNull;
+  // Search our list and the drawer's list, so the dock fills at once.
+  Map? find(String id) =>
+      apps.where((a) => a['package'] == id).firstOrNull ??
+      launcher.apps.where((a) => a['package'] == id).firstOrNull;
+
+  List<Map> get allAppsList => apps.isNotEmpty ? apps : launcher.apps;
 
   List<Map> get dock {
     final own = [for (final id in launcher.shownDock) find(id)].nonNulls;
     if (own.isNotEmpty) return own.take(launcher.dockMax).toList();
     return [
       for (final key in ['dialer', 'messag', 'camera', 'chrome', 'whatsapp', 'telegram'])
-        apps.where((a) => (a['package'] as String).contains(key)).firstOrNull
+        allAppsList.where((a) => (a['package'] as String).contains(key)).firstOrNull
     ].nonNulls.take(launcher.dockMax).toList();
   }
 
@@ -194,8 +200,9 @@ class _HomeState extends State<Home> {
     final id = await showModalBottomSheet<String>(
       context: context,
       builder: (c) => ListView(children: [
-        for (final a in apps)
+        for (final a in allAppsList)
           ListTile(
+              leading: iconView(a['icon'] as Uint8List, 40),
               title: Text(a['name'] as String),
               onTap: () => Navigator.pop(c, a['package'] as String)),
       ]),
@@ -599,6 +606,7 @@ class _HomeState extends State<Home> {
         .withAlpha((255 * (1 - opts.d('dkClear', .35))).round());
     final accent = hueColor(opts.d('dkAccentHue', 280), .9, .65);
     final floating = opts.b('dkFloat', true);
+    final bgImage = opts.v['dkBgImage'] as String? ?? '';
     return LiveFx(builder: (t) {
       Widget cell(int i, Widget Function(double s) make) {
         final mid = (count - 1) / 2;
@@ -662,6 +670,13 @@ class _HomeState extends State<Home> {
             horizontal: 10, vertical: opts.d('dkPad', 10).clamp(2.0, 24.0)),
         decoration: BoxDecoration(
           color: opts.b('dkBg', true) ? bg : Colors.transparent,
+          image: bgImage.isEmpty
+              ? null
+              : DecorationImage(
+                  image: FileImage(File(bgImage)),
+                  fit: BoxFit.cover,
+                  opacity: 1 - opts.d('dkClear', .35).clamp(0.0, 1.0),
+                ),
           borderRadius: BorderRadius.only(
             topLeft: Radius.circular(opts.d('dkRtl', 28).clamp(0.0, 48.0)),
             topRight: Radius.circular(opts.d('dkRtr', 28).clamp(0.0, 48.0)),
