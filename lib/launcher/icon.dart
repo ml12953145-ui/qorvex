@@ -19,86 +19,163 @@ ShapeBorder iconShape(double s, BorderSide side) {
   };
 }
 
+BorderRadius _blob(double s, int seed) {
+  final a = s * .5, b = s * .16;
+  return switch (seed % 4) {
+    0 => BorderRadius.only(
+        topLeft: Radius.circular(a), topRight: Radius.circular(b),
+        bottomLeft: Radius.circular(b), bottomRight: Radius.circular(a)),
+    1 => BorderRadius.only(
+        topLeft: Radius.circular(b), topRight: Radius.circular(a),
+        bottomLeft: Radius.circular(a), bottomRight: Radius.circular(b)),
+    2 => BorderRadius.vertical(
+        top: Radius.circular(a), bottom: Radius.circular(b)),
+    _ => BorderRadius.horizontal(
+        left: Radius.circular(a), right: Radius.circular(b)),
+  };
+}
+
+/// The strong studio look, shared by real icons and studio samples.
+Widget styledIcon(Widget child, double s, int style, int seed) {
+  if (style == 0) return SizedBox(width: s, height: s, child: child);
+  final r = BorderRadius.circular(s * .28);
+  Widget clipped(BorderRadius radius) =>
+      ClipRRect(borderRadius: radius, child: SizedBox(width: s, height: s, child: child));
+
+  if (style == 1) {
+    // iPhone 18 Pro: frosted glass squircle, icon floating inside.
+    return Container(
+      width: s, height: s,
+      decoration: BoxDecoration(
+        borderRadius: r,
+        color: Colors.white.withAlpha(46),
+        border: Border.all(color: Colors.white.withAlpha(190), width: 1.6),
+        boxShadow: [BoxShadow(color: Colors.black.withAlpha(140),
+            offset: Offset(0, s * .1), blurRadius: s * .18)],
+      ),
+      child: Stack(fit: StackFit.expand, children: [
+        Padding(
+          padding: EdgeInsets.all(s * .13),
+          child: ClipRRect(borderRadius: BorderRadius.circular(s * .2), child: child),
+        ),
+        DecoratedBox(decoration: BoxDecoration(
+          borderRadius: r,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Colors.white.withAlpha(120), Colors.transparent, Colors.white.withAlpha(30)],
+            stops: const [0, .45, 1],
+          ),
+        )),
+      ]),
+    );
+  }
+  if (style == 2) {
+    // Android 18: every icon a different organic blob with a colour ring.
+    final blob = _blob(s, seed);
+    return Container(
+      width: s, height: s,
+      padding: EdgeInsets.all(s * .06),
+      decoration: BoxDecoration(
+        borderRadius: blob,
+        gradient: const SweepGradient(colors: [
+          Color(0xFF22C55E), Color(0xFF1D5BFF), Color(0xFFEC4899),
+          Color(0xFFFFC53D), Color(0xFF22C55E)]),
+        boxShadow: [BoxShadow(color: Colors.black.withAlpha(130),
+            offset: Offset(0, s * .08), blurRadius: s * .14)],
+      ),
+      child: ClipRRect(borderRadius: blob, child: child),
+    );
+  }
+  if (style == 3) {
+    // Full 3D: thick extruded body under the face.
+    Widget layer(double dx, double dy, Color c) => Transform.translate(
+          offset: Offset(dx, dy),
+          child: Container(width: s, height: s,
+              decoration: BoxDecoration(borderRadius: r, color: c)),
+        );
+    return SizedBox(
+      width: s, height: s,
+      child: Stack(clipBehavior: Clip.none, children: [
+        layer(s * .14, s * .16, const Color(0xFF17102B)),
+        layer(s * .1, s * .12, const Color(0xFF3B1D6E)),
+        layer(s * .06, s * .07, const Color(0xFF6D28D9)),
+        clipped(r),
+        DecoratedBox(decoration: BoxDecoration(
+          borderRadius: r,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [Colors.white.withAlpha(80), Colors.transparent]),
+        )),
+      ]),
+    );
+  }
+  // Raised: lifted face on a thick light base, clear even on black.
+  return SizedBox(
+    width: s, height: s,
+    child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+      Transform.translate(
+        offset: Offset(0, s * .3),
+        child: Container(width: s * .82, height: s * .2,
+            decoration: BoxDecoration(
+                color: Colors.black.withAlpha(200),
+                borderRadius: BorderRadius.circular(s * .2))),
+      ),
+      Transform.translate(
+        offset: Offset(0, s * .13),
+        child: Container(width: s, height: s,
+            decoration: BoxDecoration(
+                borderRadius: r, color: const Color(0xFFB8B2D9))),
+      ),
+      Transform.translate(
+        offset: Offset(0, s * .07),
+        child: Container(width: s, height: s,
+            decoration: BoxDecoration(
+                borderRadius: r, color: const Color(0xFF7C6BD9))),
+      ),
+      Transform.translate(offset: Offset(0, -s * .03), child: clipped(r)),
+    ]),
+  );
+}
+
+Widget styledSample(IconData icon, Color color, double s, int style, int seed) =>
+    styledIcon(
+      Container(color: color, child: Icon(icon, color: Colors.white, size: s * .55)),
+      s, style, seed);
+
 Widget iconView(Uint8List bytes, double s) {
   final image =
-      Image.memory(bytes, width: s, height: s, gaplessPlayback: true);
+      Image.memory(bytes, width: s, height: s, gaplessPlayback: true, fit: BoxFit.cover);
   final style = launcher.iconStyle;
-  if (launcher.shape == 0 && style == 0) return image;
+  if (style != 0) {
+    var seed = 0;
+    for (var i = 0; i < bytes.length && i < 64; i++) {
+      seed += bytes[i];
+    }
+    return styledIcon(image, s, style, seed);
+  }
+  if (launcher.shape == 0) return image;
   final custom = launcher.shape == 6;
   final width = custom ? launcher.border * s / 52 : 0.0;
   final side = width > 0
       ? BorderSide(color: backdrops[launcher.borderColor], width: width)
       : BorderSide.none;
-  Widget core = Container(
-    width: s,
-    height: s,
+  return Container(
+    width: s, height: s,
     decoration: ShapeDecoration(
       shape: iconShape(s, BorderSide.none),
       color: custom ? backdrops[launcher.backdrop] : null,
       shadows: [
         if (custom && launcher.glow > 0)
-          BoxShadow(
-              color: backdrops[launcher.borderColor].withAlpha(150),
+          BoxShadow(color: backdrops[launcher.borderColor].withAlpha(150),
               blurRadius: launcher.glow),
-        if (style == 1)
-          BoxShadow(
-              color: Colors.black.withAlpha(110),
-              offset: Offset(0, s * .06),
-              blurRadius: s * .14),
-        if (style == 3)
-          BoxShadow(
-              color: Colors.black.withAlpha(200),
-              offset: Offset(s * .09, s * .13),
-              blurRadius: 1),
-        if (style == 4)
-          BoxShadow(
-              color: Colors.black.withAlpha(190),
-              offset: Offset(0, s * .2),
-              blurRadius: s * .28),
       ],
     ),
     foregroundDecoration: ShapeDecoration(shape: iconShape(s, side)),
     child: ClipPath(
       clipper: ShapeBorderClipper(shape: iconShape(s, BorderSide.none)),
-      child: Stack(fit: StackFit.expand, children: [
-        Padding(
-            padding: EdgeInsets.all(custom ? s * launcher.inset : 0),
-            child: image),
-        if (style == 1 || style == 3)
-          DecoratedBox(
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                Colors.white.withAlpha(90),
-                Colors.transparent
-              ]))),
-      ]),
+      child: Padding(
+          padding: EdgeInsets.all(custom ? s * launcher.inset : 0),
+          child: image),
     ),
   );
-  if (style == 2) {
-    core = Container(
-      padding: EdgeInsets.all(s * .045),
-      decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: SweepGradient(colors: [
-            Color(0xFF22C55E), Color(0xFF1D5BFF), Color(0xFFEC4899),
-            Color(0xFFFFC53D), Color(0xFF22C55E)
-          ])),
-      child: ClipOval(child: core),
-    );
-  }
-  if (style == 3) {
-    core = Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.identity()
-        ..setEntry(3, 2, .0015)
-        ..rotateX(-.14)
-        ..rotateY(.12),
-      child: core,
-    );
-  }
-  if (style == 4) core = Transform.scale(scale: .94, child: core);
-  return SizedBox(width: s, height: s, child: Center(child: core));
 }
