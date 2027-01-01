@@ -6,8 +6,6 @@ import 'art.dart';
 import 'config.dart';
 import 'home_options.dart';
 
-/// 0 = none, -1 = the user's picture, 1.. = these gradients.
-/// 100..105 = iPhone black walls, 106..111 = Android 18 walls.
 const gradients = <List<Color>>[
   [Color(0xFF2B0A57), Color(0xFF07051A)],
   [Color(0xFF0B3D91), Color(0xFF020617)],
@@ -30,60 +28,134 @@ const wallAnims = [
   'نبض الضوء', 'النجوم المتساقطة', 'الدوران الحالم',
 ];
 
-const _studioHues = [265.0, 210.0, 330.0, 150.0, 25.0, 45.0];
-
 Widget wallPreview(int w) =>
     CustomPaint(painter: _StudioWall(w), size: Size.infinite);
 
 class _StudioWall extends CustomPainter {
   _StudioWall(this.w);
   final int w;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final iphone = w < 106;
-    final hue = _studioHues[(w - 100) % 6];
-    Color c(double h, double l, [double a = 1]) =>
-        HSLColor.fromAHSL(a, h % 360, .95, l).toColor();
-    canvas.drawRect(Offset.zero & size,
-        Paint()..color = iphone ? Colors.black : c(hue, .16));
-    final center = Offset(size.width / 2, size.height * .4);
-    if (iphone) {
-      for (var i = 5; i >= 1; i--) {
-        canvas.drawCircle(center, size.width * .34,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = i * 7.0
-              ..color = c(hue, .55, .10));
+
+  void city(Canvas canvas, Size size, Color sky, Color far, Color near, Color light) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = sky);
+    for (var i = 0; i < 60; i++) {
+      canvas.drawCircle(
+          Offset((i * 73 % 100) / 100 * size.width,
+              (i * 37 % 45) / 100 * size.height),
+          1.1, Paint()..color = Colors.white.withAlpha(140));
+    }
+    canvas.drawCircle(Offset(size.width * .78, size.height * .16),
+        size.width * .07, Paint()..color = Colors.white.withAlpha(220));
+    void row(double base, double maxH, Color col, int seed) {
+      var x = -10.0;
+      var i = seed;
+      while (x < size.width) {
+        final bw = size.width * (.07 + (i * 29 % 10) / 130);
+        final bh = size.height * maxH * (.45 + (i * 41 % 55) / 100);
+        canvas.drawRect(Rect.fromLTWH(x, base - bh, bw, bh), Paint()..color = col);
+        for (var wy = base - bh + 8; wy < base - 10; wy += 13) {
+          for (var wx = x + 5; wx < x + bw - 5; wx += 10) {
+            if ((wx.toInt() * 7 + wy.toInt() * 13 + i) % 4 == 0) {
+              canvas.drawRect(Rect.fromLTWH(wx, wy, 3.5, 5),
+                  Paint()..color = light.withAlpha(200));
+            }
+          }
+        }
+        x += bw + 3;
+        i++;
       }
-      canvas.drawCircle(center, size.width * .34,
+    }
+    row(size.height * .82, .42, far, 3);
+    row(size.height, .55, near, 11);
+  }
+
+  void dunes(Canvas canvas, Size size, Color top, Color mid, Color low) {
+    canvas.drawRect(Offset.zero & size,
+        Paint()..shader = LinearGradient(
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [top, Colors.black]).createShader(Offset.zero & size));
+    void dune(double y, double amp, Color col, double phase) {
+      final p = Path()..moveTo(0, size.height);
+      for (var x = 0.0; x <= size.width; x += 8) {
+        p.lineTo(x, size.height * y + sin(x / size.width * pi * 1.6 + phase) * size.height * amp);
+      }
+      p.lineTo(size.width, size.height);
+      p.close();
+      canvas.drawPath(p, Paint()..color = col);
+    }
+    dune(.52, .07, mid.withAlpha(120), 0);
+    dune(.66, .08, mid, 2);
+    dune(.82, .06, low, 4);
+  }
+
+  void abstract(Canvas canvas, Size size, Color a, Color b) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
+    canvas.drawCircle(Offset(size.width * .85, size.height * .18),
+        size.width * .55, Paint()..color = a);
+    canvas.drawCircle(Offset(size.width * .1, size.height * .55),
+        size.width * .42, Paint()..color = b);
+    final p = Path()
+      ..moveTo(0, size.height * .78)
+      ..quadraticBezierTo(size.width * .5, size.height * .55,
+          size.width, size.height * .85)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(p, Paint()..color = a.withAlpha(180));
+    canvas.drawCircle(Offset(size.width * .68, size.height * .62),
+        size.width * .16, Paint()..color = Colors.black);
+  }
+
+  void arch(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
+    final colors = [0xFF7C3AED, 0xFF2563EB, 0xFF06B6D4, 0xFF22C55E, 0xFFFACC15, 0xFFF97316, 0xFFEF4444];
+    final center = Offset(size.width / 2, size.height * .62);
+    for (var i = 0; i < colors.length; i++) {
+      canvas.drawArc(
+          Rect.fromCircle(center: center, radius: size.width * (.52 - i * .055)),
+          pi, pi, false,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 5
-            ..shader = SweepGradient(colors: [c(hue, .65), c(hue + 70, .6), c(hue, .65)])
-                .createShader(Rect.fromCircle(center: center, radius: size.width * .34)));
-      canvas.drawCircle(center, size.width * .2,
-          Paint()
-            ..shader = RadialGradient(colors: [c(hue + 40, .7), c(hue, .3), Colors.black])
-                .createShader(Rect.fromCircle(center: center, radius: size.width * .2)));
-      final glowCenter = Offset(size.width / 2, size.height * .86);
-      canvas.drawCircle(glowCenter, size.width * .5,
-          Paint()
-            ..shader = RadialGradient(colors: [c(hue, .45, .55), Colors.transparent])
-                .createShader(Rect.fromCircle(center: glowCenter, radius: size.width * .5)));
-    } else {
-      canvas.drawCircle(Offset(size.width * .85, size.height * .16),
-          size.width * .42, Paint()..color = c(hue, .55));
-      canvas.drawRRect(
-          RRect.fromRectAndCorners(
-              Rect.fromLTWH(-size.width * .2, size.height * .38,
-                  size.width * .85, size.height * .34),
-              topRight: Radius.circular(size.width * .45),
-              bottomRight: Radius.circular(size.width * .45)),
-          Paint()..color = c(hue + 70, .5));
-      canvas.drawCircle(Offset(size.width * .72, size.height * .82),
-          size.width * .36, Paint()..color = c(hue + 140, .55));
-      canvas.drawCircle(Offset(size.width * .18, size.height * .78),
-          size.width * .16, Paint()..color = c(hue + 200, .65));
+            ..strokeWidth = size.width * .05
+            ..color = Color(colors[i]));
+    }
+    canvas.drawRect(Rect.fromLTWH(0, size.height * .62, size.width, size.height * .38),
+        Paint()..color = Colors.black);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    switch (w) {
+      case 100:
+        city(canvas, size, Colors.black, const Color(0xFF1A1A22),
+            Colors.black, const Color(0xFFFFD98A));
+      case 101:
+        dunes(canvas, size, const Color(0xFF2A2A30),
+            const Color(0xFF17171C), Colors.black);
+      case 102:
+        abstract(canvas, size, const Color(0xFFD90429), const Color(0xFF6A040F));
+      case 103:
+        arch(canvas, size);
+      case 104:
+        dunes(canvas, size, const Color(0xFF3B1D6E),
+            const Color(0xFF241047), const Color(0xFF0B0618));
+      case 105:
+        city(canvas, size, const Color(0xFF0B1026), const Color(0xFF1E2A52),
+            const Color(0xFF05070F), const Color(0xFF9AD1FF));
+      case 106:
+        abstract(canvas, size, const Color(0xFF7C3AED), const Color(0xFF2563EB));
+      case 107:
+        dunes(canvas, size, const Color(0xFF7A3B12),
+            const Color(0xFF4A2208), const Color(0xFF170B02));
+      case 108:
+        city(canvas, size, const Color(0xFF160A2E), const Color(0xFF2E1A52),
+            const Color(0xFF08040F), const Color(0xFFFF9AD5));
+      case 109:
+        abstract(canvas, size, const Color(0xFF06B6D4), const Color(0xFF22C55E));
+      case 110:
+        dunes(canvas, size, const Color(0xFF0F3D3E),
+            const Color(0xFF082426), const Color(0xFF020A0A));
+      default:
+        abstract(canvas, size, const Color(0xFFF97316), const Color(0xFFEC4899));
     }
   }
 
