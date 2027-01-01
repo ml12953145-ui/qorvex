@@ -8,12 +8,26 @@ import 'folder_cover.dart';
 import 'home_options.dart';
 import 'icon.dart';
 
-const folderLooks = ['شبكة', 'قائمة', 'مروحة', 'خط', 'إعادة اتصال', 'حي'];
+const folderLooks = ['شبكة', 'قائمة', 'مروحة', 'خط', 'إعادة اتصال', 'حي', 'كبير 2×2'];
 const folderShapes = ['تكيفي', 'دائري', 'مربع دائري', 'مربع', 'زهرة', 'منصة', 'سداسي', 'قطرة', 'مستطيل'];
 const folderAnims = ['بدون', 'تكبير', 'تلاشي', 'انزلاق', 'دوران'];
 
 class FolderSettingsPage extends StatelessWidget {
   const FolderSettingsPage({super.key});
+
+  // Current size and place, shared by the board and the template.
+  int get spanC => opts.n('fSpanC', 0) > 0
+      ? opts.n('fSpanC', 2).clamp(1, 4)
+      : (opts.d('fW', 1).clamp(.6, 2.2)).ceil().clamp(1, 4);
+  int get spanR => opts.n('fSpanR', 0) > 0
+      ? opts.n('fSpanR', 2).clamp(1, 4)
+      : (opts.d('fH', 1).clamp(.6, 2.2)).ceil().clamp(1, 4);
+  int get folderRow => opts.n('fRow', -1) >= 0
+      ? opts.n('fRow', 0).clamp(0, 30)
+      : max(0, ((opts.d('fY', -1).clamp(-1.0, 1.0) + 1) / 2 * 6).round() + opts.n('fRows', 0));
+  int folderCol(int cols) => opts.n('fCol', -1) >= 0
+      ? opts.n('fCol', 0).clamp(0, max(0, cols - spanC))
+      : ((opts.d('fX', 0).clamp(-1.0, 1.0) + 1) / 2 * max(0, cols - spanC)).round();
 
   Widget card(IconData icon, Color color, String title, String subtitle,
           {Widget? trailing, Widget? child}) =>
@@ -136,66 +150,93 @@ class FolderSettingsPage extends StatelessWidget {
     );
   }
 
-  Widget closedFolder(double base) {
-    final w = base * opts.d('fW', opts.d('fIcon', 1)).clamp(.6, 2.2);
-    final h = base * opts.d('fH', opts.d('fIcon', 1)).clamp(.6, 2.2);
+  Widget closedFolder(double w, double h) {
     final s = min(w, h);
     final look = opts.n('fLook', 0);
-    final bg = opts.b('fMatchWin')
-        ? hueColor(opts.d('fWinHue', 260), opts.d('fWinSat', .3), opts.d('fWinLight', .2))
-        : hueColor(opts.d('fBgHue', 260), opts.d('fBgSat', .35), opts.d('fBgLight', .3));
-    final Widget apps = switch (look) {
-      1 => Stack(children: [
-          for (var i = 2; i >= 0; i--)
-            Positioned(left: i * w * .12, top: i * h * .1, child: miniApp(i, s * .62)),
-        ]),
-      2 => Stack(children: [
-          for (var i = 0; i < 3; i++)
-            Positioned(
-              left: w * .18 + (i - 1) * w * .2, top: h * .16,
-              child: Transform.rotate(angle: (i - 1) * .35, child: miniApp(i, s * .58)),
+    final bg = look == 6
+        ? Colors.black.withAlpha(115)
+        : (opts.b('fMatchWin')
+                ? hueColor(opts.d('fWinHue', 260), opts.d('fWinSat', .3), opts.d('fWinLight', .2))
+                : hueColor(opts.d('fBgHue', 260), opts.d('fBgSat', .35), opts.d('fBgLight', .3)))
+            .withAlpha((255 * (1 - opts.d('fClear', .25))).round());
+    final Widget apps;
+    if (look == 6) {
+      final big = (s - 26) / 2;
+      final mini = (big - 5) / 2;
+      apps = Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            miniApp(0, big),
+            miniApp(1, big),
+          ]),
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            SizedBox(
+              width: big, height: big,
+              child: Wrap(spacing: 5, runSpacing: 5, children: [
+                for (var i = 3; i < 7; i++) miniApp(i, mini),
+              ]),
             ),
+            miniApp(2, big),
+          ]),
         ]),
-      3 => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          for (var i = 0; i < 3; i++)
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: miniApp(i, s * .3)),
-        ]),
-      4 => Stack(children: [
-          Positioned(left: w * .12, top: h * .12, child: miniApp(0, s * .34)),
-          Positioned(right: w * .12, top: h * .12, child: miniApp(1, s * .34)),
-          Positioned(left: w * .12, bottom: h * .12, child: miniApp(2, s * .34)),
-          Positioned(right: w * .12, bottom: h * .12, child: miniApp(3, s * .34)),
-          Center(child: CircleAvatar(radius: s * .09, backgroundColor: Colors.white)),
-        ]),
-      5 => LiveFx(builder: (t) {
-          final start = (t * 6).floor();
-          return GridView.count(
-            crossAxisCount: 2,
-            padding: EdgeInsets.all(s * .14),
-            mainAxisSpacing: s * .08, crossAxisSpacing: s * .08,
+      );
+    } else {
+      apps = switch (look) {
+        1 => Stack(children: [
+            for (var i = 2; i >= 0; i--)
+              Positioned(left: i * w * .12, top: i * h * .1, child: miniApp(i, s * .62)),
+          ]),
+        2 => Stack(children: [
+            for (var i = 0; i < 3; i++)
+              Positioned(
+                left: w * .18 + (i - 1) * w * .2, top: h * .16,
+                child: Transform.rotate(angle: (i - 1) * .35, child: miniApp(i, s * .58)),
+              ),
+          ]),
+        3 => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var i = 0; i < 3; i++)
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: miniApp(i, s * .3)),
+          ]),
+        4 => Stack(children: [
+            Positioned(left: w * .12, top: h * .12, child: miniApp(0, s * .34)),
+            Positioned(right: w * .12, top: h * .12, child: miniApp(1, s * .34)),
+            Positioned(left: w * .12, bottom: h * .12, child: miniApp(2, s * .34)),
+            Positioned(right: w * .12, bottom: h * .12, child: miniApp(3, s * .34)),
+            Center(child: CircleAvatar(radius: s * .09, backgroundColor: Colors.white)),
+          ]),
+        5 => LiveFx(builder: (t) {
+            final start = (t * 6).floor();
+            return GridView.count(
+              crossAxisCount: 2,
+              padding: EdgeInsets.all(s * .14),
+              mainAxisSpacing: s * .08, crossAxisSpacing: s * .08,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [for (var i = 0; i < 4; i++) miniApp(start + i, s * .3)],
+            );
+          }),
+        _ => GridView.count(
+            crossAxisCount: 3,
+            padding: EdgeInsets.all(s * .12),
+            mainAxisSpacing: s * .07, crossAxisSpacing: s * .07,
             physics: const NeverScrollableScrollPhysics(),
-            children: [for (var i = 0; i < 4; i++) miniApp(start + i, s * .3)],
-          );
-        }),
-      _ => GridView.count(
-          crossAxisCount: 3,
-          padding: EdgeInsets.all(s * .12),
-          mainAxisSpacing: s * .07, crossAxisSpacing: s * .07,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [for (var i = 0; i < 9; i++) miniApp(i, s * .2)],
-        ),
-    };
+            children: [for (var i = 0; i < 9; i++) miniApp(i, s * .2)],
+          ),
+      };
+    }
+    final r = look == 6 ? s * .16 : shapeRadius(s);
     return Stack(clipBehavior: Clip.none, children: [
       Container(
         width: w, height: h,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: bg.withAlpha((255 * (1 - opts.d('fClear', .25))).round()),
+          color: bg,
           borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(shapeRadius(s)),
-            topRight: Radius.circular(opts.n('fShape', 0) == 7 ? s * .08 : shapeRadius(s)),
-            bottomLeft: Radius.circular(shapeRadius(s)),
-            bottomRight: Radius.circular(shapeRadius(s)),
+            topLeft: Radius.circular(r),
+            topRight: Radius.circular(opts.n('fShape', 0) == 7 && look != 6 ? s * .08 : r),
+            bottomLeft: Radius.circular(r),
+            bottomRight: Radius.circular(r),
           ),
           border: opts.b('fOutline')
               ? Border.all(color: hueColor(opts.d('fAccentHue', 280), .9, .65), width: 2)
@@ -225,17 +266,21 @@ class FolderSettingsPage extends StatelessWidget {
     ]);
   }
 
-  // The whole drawer in the template, so the folder slot is clear.
+  // The whole drawer in the template, folder in its exact rectangle.
   Widget preview() {
     final text = hueColor(opts.d('fTextHue', 0), opts.d('fTextSat', 0), opts.d('fTextLight', 1));
     final accent = hueColor(opts.d('fAccentHue', 280), .9, .65);
     final cols = launcher.columns.clamp(3, 6);
-    const cellW = 386 / 4;
-    final span = (52 * opts.d('fW', 1).clamp(.6, 2.2) / (386 / cols)).ceil().clamp(1, cols);
-    final baseRow = ((opts.d('fY', -1).clamp(-1.0, 1.0) + 1) / 2 * 6).round();
-    final folderRow = (baseRow + opts.n('fRows', 0)).clamp(0, 6);
-    final maxCol = cols - span;
-    final folderCol = ((opts.d('fX', 0).clamp(-1.0, 1.0) + 1) / 2 * maxCol).round();
+    const boardW = 366.0;
+    final cellW = boardW / cols;
+    const rowH = 84.0;
+    final sc = spanC.clamp(1, cols);
+    final sr = spanR;
+    final fr = folderRow.clamp(0, 6);
+    final fc = folderCol(cols);
+
+    bool inFolder(int r, int c) =>
+        r >= fr && r < fr + sr && c >= fc && c < fc + sc;
 
     Widget appCell(int i) {
       final (icon, color, name) = sampleApps[i % sampleApps.length];
@@ -251,37 +296,16 @@ class FolderSettingsPage extends StatelessWidget {
       ]);
     }
 
+    final placed = <Widget>[];
     var next = 0;
-    final rows = <Widget>[];
     for (var r = 0; r < 7; r++) {
-      final cells = <Widget>[];
-      var col = 0;
-      while (col < cols) {
-        if (r == folderRow && col == folderCol) {
-          cells.add(Expanded(
-            flex: span,
-            child: Container(
-              margin: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                border: Border.all(color: accent, width: 2),
-                borderRadius: BorderRadius.circular(18),
-                color: accent.withAlpha(35),
-              ),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                closedFolder(52),
-                const SizedBox(height: 4),
-                if (opts.b('fLabel', true))
-                  Text('أدواتي', style: TextStyle(fontSize: 11, color: text)),
-              ]),
-            ),
-          ));
-          col += span;
-        } else {
-          cells.add(Expanded(child: appCell(next++)));
-          col++;
-        }
+      for (var c = 0; c < cols; c++) {
+        if (inFolder(r, c)) continue;
+        placed.add(Positioned(
+          left: c * cellW, top: r * rowH, width: cellW, height: rowH,
+          child: appCell(next++),
+        ));
       }
-      rows.add(SizedBox(height: 84, child: Row(children: cells)));
     }
 
     return FittedBox(
@@ -316,7 +340,36 @@ class FolderSettingsPage extends StatelessWidget {
                     ]),
                   ),
                   const SizedBox(height: 10),
-                  ...rows,
+                  SizedBox(
+                    width: boardW, height: 7 * rowH,
+                    child: Stack(children: [
+                      ...placed,
+                      Positioned(
+                        left: fc * cellW, top: fr * rowH,
+                        width: sc * cellW, height: sr * rowH,
+                        child: Container(
+                          margin: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: accent, width: 2),
+                            borderRadius: BorderRadius.circular(20),
+                            color: accent.withAlpha(30),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              closedFolder(
+                                (sc * cellW - 14) * opts.d('fFillW', 1).clamp(.6, 1.0),
+                                (sr * rowH - 34) * opts.d('fFillH', 1).clamp(.6, 1.0),
+                              ),
+                              const SizedBox(height: 4),
+                              if (opts.b('fLabel', true))
+                                Text('أدواتي', style: TextStyle(fontSize: 11, color: text)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
                 ]),
               ),
             ),
@@ -453,83 +506,68 @@ class FolderSettingsPage extends StatelessWidget {
         ]));
   }
 
-  Widget placeBoard() {
-    final x = opts.d('fX', 0).clamp(-1.0, 1.0);
-    final y = opts.d('fY', -1).clamp(-1.0, 1.0);
+  // Full control: size in cells and rows, place in row and column.
+  Widget controlBoard() {
+    final cols = launcher.columns.clamp(3, 6);
+    Widget stepper(String label, int value, int min, int max, String key) =>
+        Row(children: [
+          Expanded(child: Text(label)),
+          IconButton.filledTonal(
+            icon: const Icon(Icons.remove),
+            onPressed: () => opts.set(key, (value - 1).clamp(min, max)),
+          ),
+          SizedBox(
+            width: 44,
+            child: Text('$value',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+          IconButton.filledTonal(
+            icon: const Icon(Icons.add),
+            onPressed: () => opts.set(key, (value + 1).clamp(min, max)),
+          ),
+        ]);
     Widget arrow(IconData icon, VoidCallback onTap) => IconButton.filled(
           icon: Icon(icon, size: 30),
           onPressed: onTap,
         );
-    return card(Icons.open_with, const Color(0xFF22C55E), 'تحريك المجلد',
-        'بالأسهم: طلوع ونزول ويمين وشمال، وشوف خانتو في القالب',
+    return card(Icons.open_with, const Color(0xFF22C55E), 'حجم ومكان المجلد',
+        'تحكم كامل: خانات وصفوف للحجم، وصف وعمود للمكان',
         child: Column(children: [
+          stepper('العرض بالخانات', spanC, 1, cols, 'fSpanC'),
+          stepper('الطول بالصفوف', spanR, 1, 4, 'fSpanR'),
+          const Divider(),
           arrow(Icons.keyboard_arrow_up,
-              () => opts.set('fY', (y - .25).clamp(-1.0, 1.0))),
+              () => opts.set('fRow', (folderRow - 1).clamp(0, 30))),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             arrow(Icons.keyboard_arrow_left,
-                () => opts.set('fX', (x - .25).clamp(-1.0, 1.0))),
+                () => opts.set('fCol', (folderCol(cols) - 1).clamp(0, cols - spanC))),
             const SizedBox(width: 16),
             arrow(Icons.center_focus_strong, () async {
-              await opts.set('fX', 0.0);
-              await opts.set('fY', 0.0);
+              await opts.set('fRow', 0);
+              await opts.set('fCol', max(0, (cols - spanC) ~/ 2));
             }),
             const SizedBox(width: 16),
             arrow(Icons.keyboard_arrow_right,
-                () => opts.set('fX', (x + .25).clamp(-1.0, 1.0))),
+                () => opts.set('fCol', (folderCol(cols) + 1).clamp(0, cols - spanC))),
           ]),
           arrow(Icons.keyboard_arrow_down,
-              () => opts.set('fY', (y + .25).clamp(-1.0, 1.0))),
-          Text('يمين وشمال ${(x * 100).round()}%   فوق وتحت ${(y * 100).round()}%'),
-          const SizedBox(height: 8),
-          Text(opts.n('fRows', 0) == 0
-              ? 'بدون إزاحة صفوف'
-              : opts.n('fRows', 0) > 0
-                  ? 'بعد ${opts.n('fRows', 0)} صف من فوق'
-                  : 'قبل ${-opts.n('fRows', 0)} صف من تحت'),
+              () => opts.set('fRow', (folderRow + 1).clamp(0, 30))),
+          Text('المكان: صف ${folderRow + 1}، عمود ${folderCol(cols) + 1}   '
+              'الحجم: $spanC × $spanR'),
+          const Divider(),
+          Text('ملء العرض ${percent(opts.d('fFillW', 1).clamp(.6, 1.0))}'),
           Slider(
-            value: opts.n('fRows', 0).toDouble(),
-            min: -4, max: 4, divisions: 8,
-            onChanged: (v) => opts.set('fRows', v.round()),
+            value: opts.d('fFillW', 1).clamp(.6, 1.0),
+            min: .6, max: 1,
+            onChanged: (v) => opts.set('fFillW', v),
           ),
-        ]));
-  }
-
-  Widget sizeBoard() {
-    Widget row(String label, String k) {
-      final v = opts.d(k, opts.d('fIcon', 1)).clamp(.6, 2.2);
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('$label: ${(v * launcher.size).round()}  (${(v * 100).round()}%)'),
-        Slider(value: v, min: .6, max: 2.2, onChanged: (x) => opts.set(k, x)),
-      ]);
-    }
-
-    return card(Icons.aspect_ratio, const Color(0xFFF97316), 'لوحة المقاس',
-        'العرض والطول براهم، مربع أو مستطيل طويل أو عريض',
-        child: Column(children: [
-          row('العرض', 'fW'),
-          row('الطول', 'fH'),
-          Row(children: [
-            Expanded(child: OutlinedButton(
-                onPressed: () async {
-                  await opts.set('fW', 1.0);
-                  await opts.set('fH', 1.0);
-                },
-                child: const Text('مربع'))),
-            const SizedBox(width: 8),
-            Expanded(child: OutlinedButton(
-                onPressed: () async {
-                  await opts.set('fW', 1.8);
-                  await opts.set('fH', 1.0);
-                },
-                child: const Text('عريض'))),
-            const SizedBox(width: 8),
-            Expanded(child: OutlinedButton(
-                onPressed: () async {
-                  await opts.set('fW', 1.0);
-                  await opts.set('fH', 1.8);
-                },
-                child: const Text('طويل'))),
-          ]),
+          Text('ملء الطول ${percent(opts.d('fFillH', 1).clamp(.6, 1.0))}'),
+          Slider(
+            value: opts.d('fFillH', 1).clamp(.6, 1.0),
+            min: .6, max: 1,
+            onChanged: (v) => opts.set('fFillH', v),
+          ),
         ]));
   }
 
@@ -623,8 +661,10 @@ class FolderSettingsPage extends StatelessWidget {
                     padding: EdgeInsets.fromLTRB(12, phoneH + 8, 12, 24),
                     children: [
                       myFolders(context),
-                      placeBoard(),
-                      sizeBoard(),
+                      controlBoard(),
+                      pick(Icons.folder_open, const Color(0xFFF59E0B), 'مظهر أيقونة المجلد',
+                          'شبكة، قائمة، مروحة، خط، حي، أو كبير 2×2 زي شاومي',
+                          folderLooks, opts.n('fLook', 0), (i) => opts.set('fLook', i)),
                       ...coverCards(context),
                       pick(Icons.category, const Color(0xFFEC4899), 'شكل الخلفية',
                           'دائري، مربع، مستطيل، وباقي الأشكال',
@@ -632,9 +672,6 @@ class FolderSettingsPage extends StatelessWidget {
                       pick(Icons.animation, const Color(0xFF38BDF8), 'حركة الفتح والقفل',
                           'حركة المجلد لما يفتح ويقفل',
                           folderAnims, opts.n('fAnim', 1), (i) => opts.set('fAnim', i)),
-                      pick(Icons.folder_open, const Color(0xFFF59E0B), 'مظهر أيقونة المجلد',
-                          'شبكة، قائمة، مروحة، خط، إعادة اتصال، أو حي يتبدل براهو',
-                          folderLooks, opts.n('fLook', 0), (i) => opts.set('fLook', i)),
                       toggle(Icons.auto_awesome, const Color(0xFF38BDF8), 'لون تلقائي',
                           'لون المجلد من ألوان تطبيقاته', 'fAutoColor', true),
                       palette('لون خلفية المجلد', 'fBgHue', 'fBgSat', 'fBgLight', 260, .35, .3),
