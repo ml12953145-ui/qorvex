@@ -304,6 +304,35 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
+  // Folders float free over the drawer, where the arrows put them.
+  Widget folderLayer(List<String> names) {
+    final rows = opts.n('fRows', 0);
+    final rowH = size + 40;
+    return Positioned.fill(
+      child: Padding(
+        padding: EdgeInsets.only(
+            top: rows > 0 ? rows * rowH : 0,
+            bottom: rows < 0 ? -rows * rowH : 0),
+        child: Align(
+          alignment: Alignment(opts.d('fX', 0).clamp(-1.0, 1.0),
+              opts.d('fY', -1).clamp(-1.0, 1.0)),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final name in names)
+                SizedBox(
+                    width: folderW + 16,
+                    height: folderH + 34,
+                    child: folderTile(name)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   int useScore(Map a) =>
       (launcher.uses[a['package']] ?? const [0, 0, 0, 0])
           .fold(0, (x, y) => x + y);
@@ -318,8 +347,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   }
 
   SliverGridDelegate get grid => SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: columns,
-      mainAxisExtent: max(size, folderH) + 40);
+      crossAxisCount: columns, mainAxisExtent: size + 40);
 
   Widget drawer(List<Object> items) {
     Widget cell(int i) {
@@ -427,7 +455,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
-  // Pick apps by their real icons. Returns the chosen package ids.
   Future<Set<String>?> pickApps(String title, Set<String> start) async {
     final chosen = {...start};
     var q = '';
@@ -540,95 +567,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
-  // Size board: width, height, shape and opening animation.
-  void folderSize(String name) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) {
-          Widget slide(String label, String k) {
-            final v = opts.d(k, opts.d('fIcon', 1)).clamp(.6, 2.2);
-            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('$label: ${(v * size).round()}  (${(v * 100).round()}%)'),
-              Slider(
-                  value: v,
-                  min: .6,
-                  max: 2.2,
-                  onChanged: (x) async {
-                    await opts.set(k, x);
-                    set(() {});
-                  }),
-            ]);
-          }
-
-          Widget chips(List<String> labels, int value, String k) =>
-              Wrap(spacing: 8, children: [
-                for (final (i, l) in labels.indexed)
-                  ChoiceChip(
-                      label: Text(l),
-                      selected: i == value,
-                      onSelected: (_) async {
-                        await opts.set(k, i);
-                        set(() {});
-                      }),
-              ]);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: ListView(shrinkWrap: true, children: [
-                Center(child: folderTile(name)),
-                const SizedBox(height: 12),
-                slide('العرض', 'fW'),
-                slide('الطول', 'fH'),
-                Row(children: [
-                  Expanded(
-                      child: OutlinedButton(
-                          onPressed: () async {
-                            await opts.set('fW', 1.0);
-                            await opts.set('fH', 1.0);
-                            set(() {});
-                          },
-                          child: const Text('مربع'))),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: OutlinedButton(
-                          onPressed: () async {
-                            await opts.set('fW', 1.8);
-                            await opts.set('fH', 1.0);
-                            set(() {});
-                          },
-                          child: const Text('مستطيل عريض'))),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: OutlinedButton(
-                          onPressed: () async {
-                            await opts.set('fW', 1.0);
-                            await opts.set('fH', 1.8);
-                            set(() {});
-                          },
-                          child: const Text('مستطيل طويل'))),
-                ]),
-                const SizedBox(height: 12),
-                const Text('الشكل'),
-                chips(folderShapeNames, opts.n('fShape', 0), 'fShape'),
-                const SizedBox(height: 12),
-                const Text('حركة الفتح والقفل'),
-                chips(folderAnimNames, opts.n('fAnim', 1), 'fAnim'),
-              ]),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> setPin(String name) async {
-    final pin = await askName(context, '', 'رقم سري للمجلد، فاضي للإلغاء');
-    if (pin == null) return;
-    await opts.set('fPin:$name', pin.trim());
-  }
-
   void folderMenu(String name) {
     showModalBottomSheet(
       context: context,
@@ -637,70 +575,19 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         child: ListView(shrinkWrap: true, children: [
           ListTile(leading: const Icon(Icons.folder), title: Text(name)),
           ListTile(
-            leading: const Icon(Icons.apps),
-            title: const Text('اختيار تطبيقات المجلد'),
-            onTap: () async {
-              Navigator.pop(c);
-              final chosen = await pickApps(
-                  'تطبيقات «$name»', (folders[name] ?? []).toSet());
-              if (chosen == null) return;
-              change(() {
-                for (final e in folders.entries) {
-                  if (e.key != name) e.value.removeWhere(chosen.contains);
-                }
-                folders.removeWhere((k, l) => k != name && l.isEmpty);
-                if (chosen.isEmpty) {
-                  folders.remove(name);
-                } else {
-                  folders[name] = chosen.toList();
-                }
-              });
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.aspect_ratio),
-            title: const Text('لوحة المقاس والشكل والحركة'),
-            onTap: () {
-              Navigator.pop(c);
-              folderSize(name);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.lock),
-            title: Text(
-                ((opts.v['fPin:$name'] as String?)?.isNotEmpty ?? false)
-                    ? 'تغيير أو إلغاء الرقم السري'
-                    : 'قفل المجلد برقم سري'),
-            onTap: () {
-              Navigator.pop(c);
-              setPin(name);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library),
-            title: const Text('تغيير غلاف المجلد'),
-            onTap: () async {
-              Navigator.pop(c);
-              final path =
-                  await designChannel.invokeMethod<String>('pickImage');
-              if (path != null) await opts.set('cover:$name', path);
-            },
-          ),
-          if ((opts.v['cover:$name'] as String?)?.isNotEmpty ?? false)
-            ListTile(
-              leading: const Icon(Icons.image_not_supported_outlined),
-              title: const Text('إزالة الغلاف'),
-              onTap: () {
-                Navigator.pop(c);
-                opts.set('cover:$name', '');
-              },
-            ),
-          ListTile(
             leading: const Icon(Icons.folder_open),
             title: const Text('فتح المجلد'),
             onTap: () {
               Navigator.pop(c);
               openFolder(name);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings),
+            title: const Text('إعدادات المجلدات'),
+            onTap: () {
+              Navigator.pop(c);
+              openSettings(context, widget.store);
             },
           ),
         ]),
@@ -811,14 +698,13 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       shown.sort((a, b) => useScore(b).compareTo(useScore(a)));
     }
     final names = searching ? <String>[] : folders.keys.toList();
+    // In "الكل" folders float free, they are not items in the grid.
     final List<Object> items = switch (activeTab) {
       1 => [...names],
       2 => [...shown.where((a) => useScore(a) > 0)],
       _ => [
           if (!searching) 'settings',
-          if (opts.b('drawerFoldersFirst', true)) ...names,
           ...shown,
-          if (!opts.b('drawerFoldersFirst', true)) ...names,
         ],
     };
     final docked = launcher.dockOn
@@ -877,7 +763,13 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
               for (final a in top) Expanded(child: appTile(a)),
             ]),
           ),
-        Expanded(child: entrance(drawer(items))),
+        Expanded(
+          child: Stack(children: [
+            Positioned.fill(child: entrance(drawer(items))),
+            if (activeTab == 0 && !searching && names.isNotEmpty)
+              folderLayer(names),
+          ]),
+        ),
         if (place == 1) search,
         if (docked.isNotEmpty)
           Container(
