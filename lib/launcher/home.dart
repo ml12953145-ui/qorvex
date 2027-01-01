@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -89,7 +90,6 @@ class _HomeState extends State<Home> {
   SharedPreferences? prefs;
   Offset? down;
   bool dragging = false;
-  bool showApps = false;
 
   @override
   void initState() {
@@ -202,57 +202,203 @@ class _HomeState extends State<Home> {
     if (id != null) set(slot, id);
   }
 
-  void options(int slot, String id) {
+  String appName(Map a) {
+    final custom = opts.v['name:${a['package']}'] as String?;
+    return (custom == null || custom.isEmpty) ? a['name'] as String : custom;
+  }
+
+  void homeMenu() {
+    if (opts.b('lock')) return;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (c) {
+        Widget tool(IconData icon, String label, VoidCallback f) => Expanded(
+              child: InkWell(
+                onTap: () {
+                  Navigator.pop(c);
+                  f();
+                },
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 46, color: Colors.white),
+                  const SizedBox(height: 8),
+                  Text(label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white)),
+                ]),
+              ),
+            );
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                tool(Icons.settings_outlined, 'إعدادات', widget.openSettings),
+                tool(Icons.widgets_outlined, 'التطبيقات\nالمصغرة', widget.openSettings),
+                tool(Icons.palette_outlined, 'السمات', widget.openSettings),
+                tool(Icons.image_outlined, 'الخلفيات', widget.openSettings),
+              ]),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF14141C),
+                    borderRadius: BorderRadius.circular(24)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  ListTile(
+                    leading: const Icon(Icons.add_box_outlined),
+                    title: const Text('إضافة صفحة'),
+                    onTap: () {
+                      Navigator.pop(c);
+                      homeData.change(() => homeData.pages.add([]));
+                    },
+                  ),
+                  if (widget.index > 0)
+                    ListTile(
+                      leading: const Icon(Icons.delete_sweep_outlined),
+                      title: const Text('حذف هذه الصفحة'),
+                      onTap: () {
+                        Navigator.pop(c);
+                        homeData.change(
+                            () => homeData.pages.removeAt(widget.index));
+                      },
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.lock_outline),
+                    title: const Text('قفل سطح المكتب'),
+                    onTap: () {
+                      Navigator.pop(c);
+                      opts.set('lock', true);
+                    },
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  void editApp(Map a) {
+    final id = a['package'] as String;
+    final controller = TextEditingController(text: appName(a));
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (c) {
-        Widget item(IconData i, String t, VoidCallback f) => ListTile(
-            leading: Icon(i),
-            title: Text(t),
-            onTap: () {
-              Navigator.pop(c);
-              f();
-            });
-        final docked = launcher.dock.contains(id);
-        return SafeArea(
-          child: ListView(shrinkWrap: true, children: [
-            item(Icons.swap_horiz, 'استبدال', () => pick(slot)),
-            item(Icons.remove_circle_outline, 'إزالة من الشاشة', () => set(slot, '')),
-            item(Icons.dock, docked ? 'إزالة من الشريط' : 'إضافة للشريط',
-                () => launcher.change(() => docked ? launcher.dock.remove(id) : launcher.dock.add(id))),
-            item(Icons.arrow_forward, 'نقل لصفحة أخرى', () {
-              homeData.change(() {
-                var target = -1;
-                for (var p = 0; p < homeData.pages.length; p++) {
-                  if (p != widget.index && homeData.page(p).contains('')) {
-                    target = p;
-                    break;
-                  }
-                }
-                if (target < 0) {
-                  homeData.pages.add([]);
-                  target = homeData.pages.length - 1;
-                }
-                final to = homeData.page(target);
-                to[to.indexOf('')] = id;
-                final from = homeData.page(widget.index)..[slot] = '';
-                homeData.pages[target] = to;
-                homeData.pages[widget.index] = from;
-              });
-            }),
-            item(Icons.add_box_outlined, 'إضافة صفحة',
-                () => homeData.change(() => homeData.pages.add([]))),
-            if (widget.index > 0)
-              item(Icons.delete_sweep, 'حذف هذه الصفحة',
-                  () => homeData.change(() => homeData.pages.removeAt(widget.index))),
-            item(Icons.info_outline, 'معلومات التطبيق',
-                () => designChannel.invokeMethod('appInfo', id)),
-            item(Icons.delete_outline, 'إلغاء التثبيت',
-                () => designChannel.invokeMethod('uninstall', id)),
+      builder: (c) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 20, 20, 20 + MediaQuery.viewInsetsOf(c).bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            icon(a, label: false),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                decoration: const InputDecoration(labelText: 'اسم التطبيق'),
+              ),
+            ),
           ]),
-        );
-      },
+          const SizedBox(height: 16),
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: const Text('تغيير الأيقونة من الاستوديو'),
+            onTap: () async {
+              Navigator.pop(c);
+              final path =
+                  await designChannel.invokeMethod<String>('pickImage');
+              if (path != null) await opts.set('icon:$id', path);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.restart_alt),
+            title: const Text('استعادة الاسم والأيقونة'),
+            onTap: () async {
+              Navigator.pop(c);
+              await opts.set('name:$id', '');
+              await opts.set('icon:$id', '');
+            },
+          ),
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            OutlinedButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('إلغاء')),
+            FilledButton(
+                onPressed: () async {
+                  Navigator.pop(c);
+                  await opts.set('name:$id', controller.text.trim());
+                },
+                child: const Text('حفظ')),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  void novaMenu(int slot, Map a) {
+    if (opts.b('lock')) return;
+    final id = a['package'] as String;
+    showDialog(
+      context: context,
+      barrierColor: Colors.black26,
+      builder: (c) => Dialog(
+        backgroundColor: const Color(0xFF1B1B26),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: SizedBox(
+          width: 280,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              title: Text(appName(a)),
+              subtitle: const Text('خيارات التطبيق'),
+              leading: icon(a, label: false),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text('حذف'),
+              onTap: () {
+                Navigator.pop(c);
+                set(slot, '');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('معلومات عن التطبيق'),
+              onTap: () {
+                Navigator.pop(c);
+                designChannel.invokeMethod('appInfo', id);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('تعديل'),
+              onTap: () {
+                Navigator.pop(c);
+                editApp(a);
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz),
+              title: const Text('استبدال'),
+              onTap: () {
+                Navigator.pop(c);
+                pick(slot);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('إلغاء التثبيت'),
+              onTap: () {
+                Navigator.pop(c);
+                designChannel.invokeMethod('uninstall', id);
+              },
+            ),
+          ]),
+        ),
+      ),
     );
   }
 
@@ -260,10 +406,7 @@ class _HomeState extends State<Home> {
     final a = find(id);
     return DragTarget<int>(
       onAcceptWithDetails: (d) {
-        if (d.data == i) {
-          options(i, id);
-          return;
-        }
+        if (d.data == i || opts.b('lock')) return;
         homeData.change(() {
           final list = homeData.page(widget.index);
           final moved = list[d.data];
@@ -278,33 +421,52 @@ class _HomeState extends State<Home> {
               icon: Icon(Icons.add, color: over.isEmpty ? Colors.white12 : Colors.white),
               onPressed: () => pick(i));
         }
-        return LongPressDraggable<int>(
-          data: i,
-          onDragStarted: () => dragging = true,
-          feedback: Material(type: MaterialType.transparency, child: icon(a, label: false)),
-          childWhenDragging: Opacity(opacity: 0.3, child: icon(a)),
-          child: icon(a),
+        return GestureDetector(
+          onLongPress: () => novaMenu(i, a),
+          child: Draggable<int>(
+            data: i,
+            delay: const Duration(milliseconds: 350),
+            onDragStarted: () => dragging = true,
+            feedback: Material(type: MaterialType.transparency, child: icon(a, label: false)),
+            childWhenDragging: Opacity(opacity: 0.3, child: icon(a)),
+            child: icon(a),
+          ),
         );
       },
     );
   }
 
-  Widget icon(Map a, {bool label = true}) => InkWell(
-        onTap: () => designChannel.invokeMethod('launch', a['package']),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ValueListenableBuilder(
-            valueListenable: badges,
-            builder: (_, set, child) => Badge(
-                isLabelVisible: set.contains(a['package']), smallSize: 11, child: child),
-            child: iconView(a['icon'] as Uint8List, 50 * opts.d('icon', 1)),
-          ),
-          if (label)
-            Text(a['name'] as String,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11 * opts.d('label', 1))),
-        ]),
-      );
+  Widget icon(Map a, {bool label = true}) {
+    final size = 50 * opts.d('icon', 1);
+    final raw = opts.v['icon:${a['package']}'] as String?;
+    final custom = (raw == null || raw.isEmpty) ? null : raw;
+    return InkWell(
+      onTap: () => designChannel.invokeMethod('launch', a['package']),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ValueListenableBuilder(
+          valueListenable: badges,
+          builder: (_, set, child) => Badge(
+              isLabelVisible: set.contains(a['package']), smallSize: 11, child: child),
+          child: custom == null
+              ? iconView(a['icon'] as Uint8List, size)
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(size * .28),
+                  child: Image.file(File(custom),
+                      width: size,
+                      height: size,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          iconView(a['icon'] as Uint8List, size)),
+                ),
+        ),
+        if (label)
+          Text(appName(a),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11 * opts.d('label', 1))),
+      ]),
+    );
+  }
 
   Future<void> allowLocation() async {
     try {
@@ -369,9 +531,6 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget card(Widget child) => Expanded(
-      child: Container(height: 104, padding: const EdgeInsets.all(8), decoration: frost(), child: child));
-
   Widget header() => Column(children: [
         weather(),
         const SizedBox(height: 10),
@@ -411,25 +570,12 @@ class _HomeState extends State<Home> {
   bool get emptyHome => opts.b('homeEmpty');
 
   Widget allApps() => InkWell(
-        onTap: () {
-          if (emptyHome) {
-            setState(() => showApps = !showApps);
-          } else {
-            widget.openApps();
-          }
-        },
-        onLongPress: () {
-          final next = !emptyHome;
-          opts.set('homeEmpty', next);
-          setState(() => showApps = !next);
-        },
+        onTap: widget.openApps,
         child: Container(
             width: 58,
             height: 58,
             decoration: frost(29),
-            child: Icon(emptyHome
-                ? (showApps ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up)
-                : Icons.apps)),
+            child: const Icon(Icons.apps)),
       );
 
   @override
@@ -442,7 +588,7 @@ class _HomeState extends State<Home> {
           final first = widget.index == 0;
           final top = place == 4 || (place == 2 && first);
           final bottom = place == 5 || (place == 3 && first);
-          final hidden = emptyHome && !showApps;
+          final hidden = emptyHome;
           return Listener(
             onPointerDown: (e) {
               down = e.position;
@@ -451,54 +597,50 @@ class _HomeState extends State<Home> {
             onPointerUp: (e) {
               final d = e.position - (down ?? e.position);
               if (dragging || d.dx.abs() >= 80) return;
-              if (d.dy < -140) {
-                if (hidden) {
-                  setState(() => showApps = true);
-                } else {
-                  widget.openApps();
-                }
-              } else if (d.dy > 140 && emptyHome && showApps) {
-                setState(() => showApps = false);
-              }
+              if (d.dy < -140) widget.openApps();
             },
-            child: hidden
-                ? Column(children: [
-                    const Spacer(),
-                    allApps(),
-                    const SizedBox(height: 18),
-                  ])
-                : Column(children: [
-                    Expanded(
-                      child: ListView(padding: const EdgeInsets.all(14), children: [
-                        if (top) SearchBox(),
-                        if (first) header(),
-                        GridView.count(
-                          crossAxisCount: opts.columns,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          childAspectRatio: opts.columns == 4 ? .8 : .68,
-                          children: [
-                            for (final (i, id) in ids.indexed) slot(i, id),
-                            if (first) settingsTile(widget.openSettings, 50),
-                          ],
-                        ),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onLongPress: homeMenu,
+              child: hidden
+                  ? Column(children: [
+                      const Spacer(),
+                      indicator(),
+                      const SizedBox(height: 18),
+                    ])
+                  : Column(children: [
+                      Expanded(
+                        child: ListView(padding: const EdgeInsets.all(14), children: [
+                          if (top) SearchBox(),
+                          if (first) header(),
+                          GridView.count(
+                            crossAxisCount: opts.columns,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            childAspectRatio: opts.columns == 4 ? .8 : .68,
+                            children: [
+                              for (final (i, id) in ids.indexed) slot(i, id),
+                              if (first) settingsTile(widget.openSettings, 50),
+                            ],
+                          ),
+                        ]),
+                      ),
+                      if (bottom)
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
+                      indicator(),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                        for (final (i, a) in dock.indexed) ...[
+                          if (i == 2) allApps(),
+                          icon(a, label: false),
+                        ],
+                        if (dock.length < 3) allApps(),
                       ]),
-                    ),
-                    if (bottom)
-                      Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
-                    indicator(),
-                    Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                      for (final (i, a) in dock.indexed) ...[
-                        if (i == 2) allApps(),
-                        icon(a, label: false),
-                      ],
-                      if (dock.length < 3) allApps(),
+                      if (place == 1)
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
+                      else
+                        const SizedBox(height: 10),
                     ]),
-                    if (place == 1)
-                      Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
-                    else
-                      const SizedBox(height: 10),
-                  ]),
+            ),
           );
         },
       );
