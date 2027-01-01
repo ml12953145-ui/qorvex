@@ -302,34 +302,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
-  Widget folderLayer(List<String> names) {
-    final rows = opts.n('fRows', 0);
-    final rowH = size + 40;
-    return Positioned.fill(
-      child: Padding(
-        padding: EdgeInsets.only(
-            top: rows > 0 ? rows * rowH : 0,
-            bottom: rows < 0 ? -rows * rowH : 0),
-        child: Align(
-          alignment: Alignment(opts.d('fX', 0).clamp(-1.0, 1.0),
-              opts.d('fY', -1).clamp(-1.0, 1.0)),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            alignment: WrapAlignment.center,
-            children: [
-              for (final name in names)
-                SizedBox(
-                    width: folderW + 16,
-                    height: folderH + 34,
-                    child: folderTile(name)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   int useScore(Map a) =>
       (launcher.uses[a['package']] ?? const [0, 0, 0, 0])
           .fold(0, (x, y) => x + y);
@@ -343,13 +315,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     return byIds(ids).take(columns).toList();
   }
 
-  SliverGridDelegate get grid => SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: columns, mainAxisExtent: size + 40);
-
-  Widget drawer(List<Object> items) {
-    Widget cell(int i) {
-      final it = items[i];
-      final child = switch (it) {
+  Widget cellOf(Object it) => switch (it) {
         Map a => appTile(a),
         'settings' => settingsTile(
             () => openSettings(context, widget.store), size,
@@ -357,99 +323,125 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         String name => folderTile(name),
         _ => const SizedBox(),
       };
-      if (launcher.effect == 0 || launcher.horizontal) return child;
-      final h = MediaQuery.sizeOf(context).height;
-      final center = (i ~/ columns) * (size + 40) + (size + 40) / 2 - offset;
-      final d = ((center - h / 2) / h).clamp(-1.0, 1.0);
-      return switch (launcher.effect) {
-        1 => Transform.translate(
-            offset: Offset(d * d * 36 * (i % 2 == 0 ? 1 : -1), 0), child: child),
-        2 => Transform.scale(scale: 1 - d.abs() * .28, child: child),
-        _ => Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, .001)
-              ..rotateX(d * .7),
-            child: child),
-      };
+
+  // Rows by hand: the folder reserves its own space and apps flow around it.
+  Widget drawer(List<Object> items, List<String> folderNames) {
+    if (launcher.horizontal) {
+      final all = [...folderNames, ...items];
+      final per = columns * 4;
+      final pages = max(1, (all.length / per).ceil());
+      final loop = opts.b('drawerLoop');
+      return PageView.builder(
+        controller: PageController(initialPage: loop ? pages * 500 : 0),
+        itemCount: loop ? null : pages,
+        itemBuilder: (_, raw) {
+          final p = raw % pages;
+          return GridView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns, mainAxisExtent: size + 40),
+              itemCount: (all.length - p * per).clamp(0, per),
+              itemBuilder: (_, i) => cellOf(all[p * per + i]));
+        },
+      );
     }
 
-    if (!launcher.horizontal) {
-      final gridView = NotificationListener<ScrollNotification>(
-        onNotification: (n) {
-          if (n is OverscrollNotification &&
-              n.overscroll < -8 &&
-              opts.b('drawerSwipeSearch', true)) {
-            searchFocus.requestFocus();
-          }
-          if (n is ScrollUpdateNotification && launcher.effect != 0) {
-            setState(() => offset = n.metrics.pixels);
-          }
-          return false;
-        },
-        child: GridView.builder(
-            controller: scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
-            gridDelegate: grid,
-            itemCount: items.length,
-            itemBuilder: (_, i) => cell(i)),
-      );
-      if (!opts.b('drawerFastScroll', true) || query.isNotEmpty) return gridView;
-      final letterSet = <String>{};
-      for (final it in items) {
-        if (it is Map) {
-          final n = (it['name'] as String).trim();
-          if (n.isNotEmpty) letterSet.add(n[0].toUpperCase());
+    final screenW = MediaQuery.sizeOf(context).width;
+    final cellW = screenW / columns;
+    final span = (folderW / cellW).ceil().clamp(1, columns);
+    // Arrows pick the row and the column. fRows adds rows on top of that.
+    final baseRow = ((opts.d('fY', -1).clamp(-1.0, 1.0) + 1) / 2 * 6).round();
+    final folderRow = max(0, baseRow + opts.n('fRows', 0));
+    final maxCol = columns - span;
+    final folderCol =
+        ((opts.d('fX', 0).clamp(-1.0, 1.0) + 1) / 2 * maxCol).round();
+
+    final queue = [...items];
+    final rows = <Widget>[];
+    var r = 0;
+    while (queue.isNotEmpty || (folderNames.isNotEmpty && r <= folderRow)) {
+      final cells = <Widget>[];
+      var col = 0;
+      var rowH = size + 40;
+      while (col < columns) {
+        if (folderNames.isNotEmpty && r == folderRow && col == folderCol) {
+          rowH = max(rowH, folderH + 40);
+          cells.add(Expanded(
+            flex: span,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              children: [for (final n in folderNames) folderTile(n)],
+            ),
+          ));
+          col += span;
+        } else if (queue.isNotEmpty) {
+          cells.add(Expanded(child: cellOf(queue.removeAt(0))));
+          col++;
+        } else {
+          cells.add(const Expanded(child: SizedBox()));
+          col++;
         }
       }
-      final letters = letterSet.toList()..sort();
-      return Stack(children: [
-        gridView,
-        PositionedDirectional(
-          end: 2,
-          top: 0,
-          bottom: 0,
-          child: Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              for (final l in letters)
-                GestureDetector(
-                  onTap: () {
-                    final i = items.indexWhere((it) =>
-                        it is Map &&
-                        (it['name'] as String).trim().toUpperCase().startsWith(l));
-                    if (i >= 0 && scroll.hasClients) {
-                      scroll.animateTo((i ~/ columns) * (size + 40),
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeOut);
-                    }
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 4),
-                    child: Text(l,
-                        style: const TextStyle(
-                            fontSize: 10, fontWeight: FontWeight.bold)),
-                  ),
-                ),
-            ]),
-          ),
-        ),
-      ]);
+      rows.add(SizedBox(height: rowH, child: Row(children: cells)));
+      r++;
+      if (r > 500) break;
     }
-    final per = columns * 4;
-    final pages = max(1, (items.length / per).ceil());
-    final loop = opts.b('drawerLoop');
-    return PageView.builder(
-      controller: PageController(initialPage: loop ? pages * 500 : 0),
-      itemCount: loop ? null : pages,
-      itemBuilder: (_, raw) {
-        final p = raw % pages;
-        return GridView.builder(
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: grid,
-            itemCount: (items.length - p * per).clamp(0, per),
-            itemBuilder: (_, i) => cell(p * per + i));
+
+    final list = NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n is OverscrollNotification &&
+            n.overscroll < -8 &&
+            opts.b('drawerSwipeSearch', true)) {
+          searchFocus.requestFocus();
+        }
+        return false;
       },
+      child: ListView(
+        controller: scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: rows,
+      ),
     );
+    if (!opts.b('drawerFastScroll', true) || query.isNotEmpty) return list;
+    final letterSet = <String>{};
+    for (final it in items) {
+      if (it is Map) {
+        final n = (it['name'] as String).trim();
+        if (n.isNotEmpty) letterSet.add(n[0].toUpperCase());
+      }
+    }
+    final letters = letterSet.toList()..sort();
+    return Stack(children: [
+      list,
+      PositionedDirectional(
+        end: 2,
+        top: 0,
+        bottom: 0,
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final l in letters)
+              GestureDetector(
+                onTap: () {
+                  final i = items.indexWhere((it) =>
+                      it is Map &&
+                      (it['name'] as String).trim().toUpperCase().startsWith(l));
+                  if (i >= 0 && scroll.hasClients) {
+                    scroll.animateTo((i ~/ columns) * (size + 40),
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOut);
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 4),
+                  child: Text(l,
+                      style: const TextStyle(
+                          fontSize: 10, fontWeight: FontWeight.bold)),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    ]);
   }
 
   Future<Set<String>?> pickApps(String title, Set<String> start) async {
@@ -760,11 +752,8 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             ]),
           ),
         Expanded(
-          child: Stack(children: [
-            Positioned.fill(child: entrance(drawer(items))),
-            if (activeTab == 0 && !searching && names.isNotEmpty)
-              folderLayer(names),
-          ]),
+          child: entrance(drawer(
+              items, activeTab == 0 && !searching ? names : const [])),
         ),
         if (place == 1) search,
         if (docked.isNotEmpty)
