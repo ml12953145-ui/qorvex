@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../core.dart';
 import 'config.dart';
 import 'home_options.dart';
 
@@ -92,6 +93,7 @@ class GestureSettingsPage extends StatelessWidget {
                 color: Color(0xFF0EA5A4))),
       );
 
+  // Custom chips so tapping the already chosen one still opens the window.
   Widget chips(List<String> labels, int value, ValueChanged<int> pick) =>
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -99,17 +101,41 @@ class GestureSettingsPage extends StatelessWidget {
           for (final (i, label) in labels.indexed)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
-              child: ChoiceChip(
-                  label: Text(label),
-                  selected: i == value,
-                  onSelected: (_) => pick(i)),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => pick(i),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: i == value
+                        ? const Color(0xFF0EA5A4)
+                        : Colors.white.withAlpha(16),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                        color: i == value
+                            ? const Color(0xFF0EA5A4)
+                            : Colors.white.withAlpha(28)),
+                  ),
+                  child: Text(label,
+                      style: TextStyle(
+                          color: i == value ? Colors.black : Colors.white,
+                          fontWeight: FontWeight.bold)),
+                ),
+              ),
             ),
         ]),
       );
 
-  // Small modern window: phone settings first, app drawer second,
-  // then shortcuts and every app. The user picks freely.
   Future<void> pickCustom(BuildContext context, String k) async {
+    // Load the real apps here, the settings screen may not have them yet.
+    var allApps = launcher.apps;
+    if (allApps.isEmpty) {
+      try {
+        allApps = await installedApps();
+      } catch (_) {}
+    }
+    if (!context.mounted) return;
     final shortcuts = <(IconData, String, String, Color)>[
       (Icons.wifi, 'الواي فاي', 'phone:wifi', const Color(0xFF38BDF8)),
       (Icons.bluetooth, 'البلوتوث', 'phone:bluetooth', const Color(0xFF3B82F6)),
@@ -171,7 +197,7 @@ class GestureSettingsPage extends StatelessWidget {
             );
         return StatefulBuilder(
           builder: (c, setSheet) {
-            final apps = launcher.apps
+            final apps = allApps
                 .where((a) =>
                     query.isEmpty ||
                     (a['name'] as String)
@@ -221,7 +247,6 @@ class GestureSettingsPage extends StatelessWidget {
                     shrinkWrap: true,
                     padding: const EdgeInsets.all(16),
                     children: [
-                      // First phone settings, second app drawer.
                       Row(children: [
                         Expanded(
                             child: tile(Icons.settings, 'إعدادات الهاتف',
