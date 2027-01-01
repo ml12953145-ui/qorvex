@@ -7,6 +7,7 @@ import 'config.dart';
 import 'folder_options.dart';
 import 'home_options.dart';
 import 'phone.dart';
+import 'search_options.dart';
 import 'settings_screen.dart';
 import 'themes.dart';
 import 'wallpaper.dart';
@@ -77,7 +78,7 @@ class SettingsSections extends StatelessWidget {
     final sections = <Item>[
       (Icons.phone_android, 'الشاشة الرئيسية', () => push(const HomeSettingsPage())),
       (Icons.apps, 'قائمة التطبيقات', () => tab(0)),
-      (Icons.search, 'البحث', null),
+      (Icons.search, 'البحث', () => push(const SearchSettingsPage())),
       (Icons.dock, 'الشريط السفلي', null),
       (Icons.folder, 'المجلدات', () => push(const FolderSettingsPage())),
       (Icons.palette, 'الشكل والمظهر', null),
