@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core.dart';
+import 'anim_overlay.dart';
 import 'config.dart';
 import 'home_options.dart';
 import 'icon.dart';
@@ -138,8 +139,6 @@ class _HomeState extends State<Home> {
     }
   }
 
-  // Execute exactly what the user picked, including phone things
-  // and the custom app or shortcut from the picker window.
   void runCustom(String k) {
     final id = opts.v['$k:app'] as String? ?? '';
     if (id.isEmpty) return;
@@ -180,6 +179,20 @@ class _HomeState extends State<Home> {
     final action = opts.n(k, 0);
     if (action == 0) return;
     if (opts.b('gVibrate')) HapticFeedback.lightImpact();
+    opts.set('gAnimFor', action);
+    opts.set('gAnimPlay', DateTime.now().millisecondsSinceEpoch);
+    final anim = opts.n('anim:$action', 0);
+    if (anim == 0) {
+      executeGesture(k, action);
+    } else {
+      final speed = opts.d('gAnimSpeed', .18).clamp(.08, .6);
+      Future.delayed(Duration(milliseconds: (speed * 1000).round()), () {
+        if (mounted) executeGesture(k, action);
+      });
+    }
+  }
+
+  void executeGesture(String k, int action) {
     switch (action) {
       case 1:
         widget.openApps();
@@ -957,7 +970,8 @@ class _HomeState extends State<Home> {
           final top = !hideSearch && (place == 4 || (place == 2 && first));
           final bottom = !hideSearch && (place == 5 || (place == 3 && first));
           final size = MediaQuery.sizeOf(context);
-          return Listener(
+          return AnimOverlay(
+            child: Listener(
             onPointerDown: (e) {
               pointers[e.pointer] = e.position;
               pointerStarts[e.pointer] = e.position;
@@ -1053,6 +1067,7 @@ class _HomeState extends State<Home> {
                     else
                       const SizedBox(height: 10),
                   ]),
+            ),
           );
         },
       );
