@@ -348,7 +348,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final screenW = MediaQuery.sizeOf(context).width;
     final cellW = screenW / columns;
     final rowH = size + 40;
-    // The folder reserves a full rectangle: columns wide, rows tall.
+    final hasFolder = folderNames.isNotEmpty;
     final spanC = (folderW / cellW).ceil().clamp(1, columns);
     final spanR = (folderH / rowH).ceil().clamp(1, 3);
     final baseRow = ((opts.d('fY', -1).clamp(-1.0, 1.0) + 1) / 2 * 6).round();
@@ -356,73 +356,62 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final maxCol = columns - spanC;
     final folderCol =
         ((opts.d('fX', 0).clamp(-1.0, 1.0) + 1) / 2 * maxCol).round();
-    final fillW = spanC * cellW - 14;
-    final fillH = spanR * rowH - 40;
 
     bool inFolder(int r, int c) =>
-        folderNames.isNotEmpty &&
+        hasFolder &&
         r >= folderRow &&
         r < folderRow + spanR &&
         c >= folderCol &&
         c < folderCol + spanC;
 
-    final queue = [...items];
-    final rows = <Widget>[];
-    var r = 0;
-    while (queue.isNotEmpty ||
-        (folderNames.isNotEmpty && r < folderRow + spanR)) {
-      final cells = <Widget>[];
-      var c = 0;
-      while (c < columns) {
-        if (r == folderRow && c == folderCol && folderNames.isNotEmpty) {
-          cells.add(Expanded(
-            flex: spanC,
-            child: SizedBox(
-              height: spanR * rowH,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (final n in folderNames)
-                    folderTile(n, width: fillW, height: fillH),
-                ],
-              ),
-            ),
-          ));
-          c += spanC;
-        } else if (inFolder(r, c)) {
-          // Covered by the folder rectangle above: keep the space empty
-          // in this row, the folder itself is drawn from its first row.
-          cells.add(const Expanded(child: SizedBox()));
-          c++;
-        } else if (queue.isNotEmpty) {
-          cells.add(Expanded(child: cellOf(queue.removeAt(0))));
-          c++;
-        } else {
-          cells.add(const Expanded(child: SizedBox()));
-          c++;
+    // Every app gets its own coordinates, skipping the folder rectangle.
+    final placed = <Widget>[];
+    var r = 0, c = 0;
+    for (final it in items) {
+      while (inFolder(r, c)) {
+        c++;
+        if (c >= columns) {
+          c = 0;
+          r++;
         }
       }
-      // The folder row is taller; rows under it shrink so total height
-      // stays spanR rows and apps beside it keep flowing.
-      final h = (folderNames.isNotEmpty &&
-              r > folderRow &&
-              r < folderRow + spanR)
-          ? 0.0
-          : (r == folderRow && folderNames.isNotEmpty ? spanR * rowH : rowH);
-      rows.add(SizedBox(
-        height: h,
-        child: OverflowBox(
-          maxHeight: spanR * rowH,
-          alignment: Alignment.topCenter,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: cells,
-          ),
-        ),
+      placed.add(Positioned(
+        left: c * cellW,
+        top: r * rowH,
+        width: cellW,
+        height: rowH,
+        child: cellOf(it),
       ));
-      r++;
-      if (r > 500) break;
+      c++;
+      if (c >= columns) {
+        c = 0;
+        r++;
+      }
     }
+    final totalRows = max(r + 1, hasFolder ? folderRow + spanR : 0);
+
+    final board = SizedBox(
+      height: totalRows * rowH,
+      child: Stack(children: [
+        ...placed,
+        if (hasFolder)
+          Positioned(
+            left: folderCol * cellW,
+            top: folderRow * rowH,
+            width: spanC * cellW,
+            height: spanR * rowH,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final n in folderNames)
+                  folderTile(n,
+                      width: spanC * cellW - 14,
+                      height: spanR * rowH - 40),
+              ],
+            ),
+          ),
+      ]),
+    );
 
     final list = NotificationListener<ScrollNotification>(
       onNotification: (n) {
@@ -436,7 +425,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       child: ListView(
         controller: scroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        children: rows,
+        children: [board],
       ),
     );
     if (!opts.b('drawerFastScroll', true) || query.isNotEmpty) return list;
