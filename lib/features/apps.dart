@@ -390,11 +390,12 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       );
     }
 
-    final screenW = MediaQuery.sizeOf(context).width;
+    // Leave a lane for the fast-scroll letters, nothing covers them.
+    final lettersOn = opts.b('drawerFastScroll', true) && query.isEmpty;
+    final screenW = MediaQuery.sizeOf(context).width - (lettersOn ? 26 : 0);
     final cellW = screenW / columns;
     final rowH = size + 40;
     final hasFolder = folderNames.isNotEmpty;
-    // Full control: size in cells/rows, place in row/column numbers.
     final spanC = opts.n('fSpanC', 0) > 0
         ? opts.n('fSpanC', 1).clamp(1, columns)
         : (folderW / cellW).ceil().clamp(1, columns);
@@ -483,7 +484,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         children: [board],
       ),
     );
-    if (!opts.b('drawerFastScroll', true) || query.isNotEmpty) return list;
+    if (!lettersOn) return list;
     final letterSet = <String>{};
     for (final it in items) {
       if (it is Map) {
@@ -754,7 +755,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final searching = query.isNotEmpty;
     final tabsOn = opts.b('drawerTabs', true) && !searching;
-    final activeTab = tabsOn ? tab : 0;
+    final activeTab = tabsOn ? tab.clamp(0, 1) : 0;
     final inFolders = folders.values.expand((l) => l).toSet();
     final shown = apps.where((a) {
       final id = a['package'] as String;
@@ -764,18 +765,16 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       }
       return !inFolders.contains(id);
     }).toList();
-    if (!searching && (launcher.sortMode > 0 || activeTab == 2)) {
+    if (!searching && (launcher.sortMode > 0 || activeTab == 1)) {
       shown.sort((a, b) => useScore(b).compareTo(useScore(a)));
     }
     final names = searching ? <String>[] : folders.keys.toList();
-    final List<Object> items = switch (activeTab) {
-      1 => [...names],
-      2 => [...shown.where((a) => useScore(a) > 0)],
-      _ => [
-          if (!searching) 'settings',
-          ...shown,
-        ],
-    };
+    final List<Object> items = activeTab == 1
+        ? [...shown.where((a) => useScore(a) > 0)]
+        : [
+            if (!searching) 'settings',
+            ...shown,
+          ];
     final docked = launcher.dockOn
         ? byIds(launcher.shownDock).take(launcher.dockMax).toList()
         : <Map>[];
@@ -813,12 +812,12 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
-              for (final (i, l) in ['الكل', 'المجلدات', 'الأكثر استخداماً'].indexed)
+              for (final (i, l) in ['الكل', 'الأكثر استخداماً'].indexed)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
                   child: ChoiceChip(
                       label: Text(l),
-                      selected: tab == i,
+                      selected: activeTab == i,
                       onSelected: (_) => setState(() => tab = i)),
                 ),
             ]),
