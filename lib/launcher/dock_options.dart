@@ -1,7 +1,11 @@
+import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../core.dart';
 import 'config.dart';
 import 'home_options.dart';
+import 'icon.dart';
 
 // Dock settings, Nova style, plus our wave, mirror and floating dock.
 class DockSettingsPage extends StatelessWidget {
@@ -143,6 +147,8 @@ class DockSettingsPage extends StatelessWidget {
         ]));
   }
 
+  String get bgImage => opts.v['dkBgImage'] as String? ?? '';
+
   Widget dockBar() {
     final count = launcher.dockMax.clamp(3, 6);
     final base = 52 * opts.d('dkSize', 1).clamp(.7, 1.3);
@@ -163,6 +169,13 @@ class DockSettingsPage extends StatelessWidget {
             horizontal: 10, vertical: opts.d('dkPad', 10).clamp(2.0, 24.0)),
         decoration: BoxDecoration(
           color: opts.b('dkBg', true) ? bg : Colors.transparent,
+          image: bgImage.isEmpty
+              ? null
+              : DecorationImage(
+                  image: FileImage(File(bgImage)),
+                  fit: BoxFit.cover,
+                  opacity: 1 - opts.d('dkClear', .35).clamp(0.0, 1.0),
+                ),
           borderRadius: BorderRadius.only(
             topLeft: Radius.circular(opts.d('dkRtl', 28).clamp(0.0, 48.0)),
             topRight: Radius.circular(opts.d('dkRtr', 28).clamp(0.0, 48.0)),
@@ -367,12 +380,13 @@ class DockSettingsPage extends StatelessWidget {
             ? const Text('افتح درج التطبيقات مرة واحدة وارجع هنا',
                 style: TextStyle(color: Colors.white70))
             : SizedBox(
-                height: 260,
+                height: 320,
                 child: ListView(children: [
                   for (final a in apps)
                     CheckboxListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
+                      secondary: iconView(a['icon'] as Uint8List, 42),
                       title: Text(a['name'] as String, maxLines: 1),
                       value: launcher.dock.contains(a['package']),
                       onChanged: (v) => launcher.change(() {
@@ -388,6 +402,40 @@ class DockSettingsPage extends StatelessWidget {
                 ]),
               ));
   }
+
+  Widget bgImageCard() => card(
+        Icons.photo_library,
+        const Color(0xFFEC4899),
+        'صورة خلفية الشريط',
+        bgImage.isEmpty ? 'اختر صورة من الاستوديو' : 'الصورة شغالة، الشفافية بتتحكم فيها',
+        trailing: bgImage.isEmpty
+            ? null
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(File(bgImage),
+                    width: 52, height: 40, fit: BoxFit.cover)),
+        child: Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              icon: const Icon(Icons.image),
+              label: Text(bgImage.isEmpty ? 'اختيار صورة' : 'تغيير الصورة'),
+              onPressed: () async {
+                final path =
+                    await designChannel.invokeMethod<String>('pickImage');
+                if (path != null) await opts.set('dkBgImage', path);
+              },
+            ),
+          ),
+          if (bgImage.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('إزالة'),
+              onPressed: () => opts.set('dkBgImage', ''),
+            ),
+          ],
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -445,10 +493,11 @@ class DockSettingsPage extends StatelessWidget {
                       section('خلفية الشريط'),
                       toggle(Icons.format_color_fill, const Color(0xFF8B2CF5),
                           'خلفية الشريط', 'لوحة خلف الرموز', 'dkBg', true),
+                      bgImageCard(),
                       palette('لون الخلفية', 'dkHue', 'dkSat', 'dkLight', 260,
                           .3, .18),
                       slide(Icons.opacity, const Color(0xFF38BDF8), 'الشفافية',
-                          'قدر شفافية الخلفية', 'dkClear', .35, 0, 1, percent),
+                          'قدر شفافية الخلفية والصورة', 'dkClear', .35, 0, 1, percent),
                       slide(Icons.rounded_corner, const Color(0xFF8B2CF5),
                           'استدارة أعلى اليسار', 'ركن براهو', 'dkRtl', 28, 0,
                           48, (x) => '${x.round()}'),
