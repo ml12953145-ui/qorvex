@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'config.dart';
 import 'home_options.dart';
 
-// Gesture settings. Nothing is preset, the user chooses every action.
+// Gesture settings. Nothing is preset, the user chooses every action
+// and the animation for every specialization in the phone.
 const gestureActions = [
   'بدون',
   'درج التطبيقات',
@@ -16,6 +17,26 @@ const gestureActions = [
   'معاينات سطح المكتب',
   'صفحة فاضية للتصميم',
   'الصفحة الافتراضية',
+  'إعدادات الهاتف',
+  'الواي فاي',
+  'البلوتوث',
+  'الكشاف',
+  'وضع الطيران',
+  'عدم الإزعاج',
+  'تطبيق مخصص',
+];
+
+const gestureAnimations = [
+  'بدون',
+  'انفجار أيقونات',
+  'موجة',
+  'زوم سريع',
+  'قلب صفحة',
+  'شلال',
+  'دوامة',
+  'تلاشي سريع',
+  'انزلاق',
+  'نبضة',
 ];
 
 class GestureSettingsPage extends StatelessWidget {
@@ -71,6 +92,21 @@ class GestureSettingsPage extends StatelessWidget {
                 color: Color(0xFF0EA5A4))),
       );
 
+  Widget chips(List<String> labels, int value, ValueChanged<int> pick) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final (i, label) in labels.indexed)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ChoiceChip(
+                  label: Text(label),
+                  selected: i == value,
+                  onSelected: (_) => pick(i)),
+            ),
+        ]),
+      );
+
   Widget toggle(IconData icon, Color color, String title, String subtitle,
           String k) =>
       card(icon, color, title, subtitle,
@@ -86,22 +122,11 @@ class GestureSettingsPage extends StatelessWidget {
           tooltip: 'تجربة في المعاينة',
           onPressed: () => opts.set('gPreview', k),
         ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            for (final (i, label) in gestureActions.indexed)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
-                child: ChoiceChip(
-                    label: Text(label),
-                    selected: i == value,
-                    onSelected: (_) {
-                      opts.set(k, i);
-                      opts.set('gPreview', k);
-                    }),
-              ),
-          ]),
-        ));
+        child: chips(gestureActions, value, (i) {
+          opts.set(k, i);
+          opts.set('gPreview', k);
+          opts.set('gAnimFor', i);
+        }));
   }
 
   Widget slide(IconData icon, Color color, String title, String subtitle,
@@ -118,6 +143,48 @@ class GestureSettingsPage extends StatelessWidget {
         ),
         child: Slider(
             value: x, min: min, max: max, onChanged: (v) => opts.set(k, v)));
+  }
+
+  // Animation first: pick any specialization, then its movement.
+  Widget animationPicker() {
+    final target =
+        opts.n('gAnimFor', 1).clamp(0, gestureActions.length - 1);
+    final anim = opts.n('anim:$target', 0)
+        .clamp(0, gestureAnimations.length - 1);
+    final speed = opts.d('gAnimSpeed', .18).clamp(.08, .6);
+    return card(
+      Icons.animation,
+      const Color(0xFFEC4899),
+      'حركة ${gestureActions[target]}',
+      gestureAnimations[anim],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('التخصيص', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        chips(gestureActions, target, (i) => opts.set('gAnimFor', i)),
+        const SizedBox(height: 14),
+        const Text('الحركة', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        chips(gestureAnimations, anim, (i) {
+          opts.set('anim:$target', i);
+          opts.set('gAnimPlay', DateTime.now().millisecondsSinceEpoch);
+        }),
+        const SizedBox(height: 14),
+        Row(children: [
+          const Text('السرعة', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Spacer(),
+          Text(speed <= .15
+              ? 'لمحة بصر'
+              : speed <= .3
+                  ? 'سريعة'
+                  : 'هادية'),
+        ]),
+        Slider(
+            value: speed,
+            min: .08,
+            max: .6,
+            onChanged: (v) => opts.set('gAnimSpeed', v)),
+      ]),
+    );
   }
 
   (String, IconData, Offset) previewInfo() {
@@ -167,8 +234,13 @@ class GestureSettingsPage extends StatelessWidget {
                     borderRadius: BorderRadius.circular(3))));
     final (name, arrow, dir) = previewInfo();
     final k = opts.v['gPreview'] as String? ?? 'gUp';
-    final action = gestureActions[
-        opts.n(k, 0).clamp(0, gestureActions.length - 1)];
+    final actionIndex =
+        opts.n(k, 0).clamp(0, gestureActions.length - 1);
+    final action = gestureActions[actionIndex];
+    final target =
+        opts.n('gAnimFor', actionIndex).clamp(0, gestureActions.length - 1);
+    final anim = opts.n('anim:$target', 0)
+        .clamp(0, gestureAnimations.length - 1);
     return FittedBox(
       child: SizedBox(
         width: 386,
@@ -201,6 +273,27 @@ class GestureSettingsPage extends StatelessWidget {
                   ),
                   child: LiveFx(builder: (t) {
                     final move = Curves.easeInOut.transform(t);
+                    // The chosen animation, played on the icons.
+                    (double, double, Offset, double) fx(int i) {
+                      final wave = sin(t * pi * 2 + i * .7);
+                      return switch (anim) {
+                        1 => (1 + .5 * sin(t * pi), 0,
+                            Offset((i % 4 - 1.5) * 26 * sin(t * pi),
+                                (i ~/ 4 - 1.5) * 26 * sin(t * pi)), 1),
+                        2 => (1, 0, Offset(0, wave * 16), 1),
+                        3 => (.6 + .4 * move, 0, Offset.zero, move),
+                        4 => (1, (1 - move) * .5,
+                            Offset((1 - move) * 120, 0), move),
+                        5 => (1, 0,
+                            Offset(0, (1 - move) * (60 + i * 18)), move),
+                        6 => (1, (1 - move) * 3.14, Offset.zero, move),
+                        7 => (1, 0, Offset.zero, .25 + .75 * move),
+                        8 => (1, 0, Offset(0, (1 - move) * 180), move),
+                        9 => (1 + .18 * sin(t * pi * 2), 0, Offset.zero, 1),
+                        _ => (1, 0, Offset.zero, 1),
+                      };
+                    }
+
                     return Column(children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
@@ -229,23 +322,36 @@ class GestureSettingsPage extends StatelessWidget {
                             itemBuilder: (_, i) {
                               final (icon, color, label) =
                                   sampleApps[i % sampleApps.length];
-                              return Column(children: [
-                                Container(
-                                  width: 52,
-                                  height: 52,
-                                  decoration: BoxDecoration(
-                                      color: color.withAlpha(190),
-                                      borderRadius:
-                                          BorderRadius.circular(16)),
-                                  child: Icon(icon,
-                                      size: 29, color: Colors.white),
+                              final (scale, angle, offset, opacity) = fx(i);
+                              return Opacity(
+                                opacity: opacity.clamp(0.0, 1.0),
+                                child: Transform.translate(
+                                  offset: offset,
+                                  child: Transform.rotate(
+                                    angle: angle,
+                                    child: Transform.scale(
+                                      scale: scale,
+                                      child: Column(children: [
+                                        Container(
+                                          width: 52,
+                                          height: 52,
+                                          decoration: BoxDecoration(
+                                              color: color.withAlpha(190),
+                                              borderRadius:
+                                                  BorderRadius.circular(16)),
+                                          child: Icon(icon,
+                                              size: 29, color: Colors.white),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 5),
+                                          child: Text(label,
+                                              style: const TextStyle(fontSize: 11)),
+                                        ),
+                                      ]),
+                                    ),
+                                  ),
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 5),
-                                  child: Text(label,
-                                      style: const TextStyle(fontSize: 11)),
-                                ),
-                              ]);
+                              );
                             },
                           ),
                           Transform.translate(
@@ -272,7 +378,9 @@ class GestureSettingsPage extends StatelessWidget {
                               decoration: BoxDecoration(
                                   color: Colors.black.withAlpha(170),
                                   borderRadius: BorderRadius.circular(20)),
-                              child: Text('$name ← $action',
+                              child: Text(
+                                  '$name ← $action\n${gestureAnimations[anim]}',
+                                  textAlign: TextAlign.center,
                                   style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold)),
@@ -312,6 +420,8 @@ class GestureSettingsPage extends StatelessWidget {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
                     children: [
+                      section('الأنميشن أولاً'),
+                      animationPicker(),
                       section('زر الشاشة الرئيسية'),
                       toggle(Icons.home, const Color(0xFF22C55E),
                           'فقط على الشاشة الافتراضية',
