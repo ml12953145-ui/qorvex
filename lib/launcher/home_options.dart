@@ -14,7 +14,6 @@ const indicators = ['لا شيء', 'خط', 'نقاط', 'أرقام'];
 const wallMoves = ['ثابتة', 'انزلاق حي', 'تنفس لوني', 'موجة قطبية', 'غبار نجمي'];
 const zoomModes = ['بدون', 'تكبير', 'تصغير', 'نبضة قلب', 'دوران خفيف', 'تلاشي', 'موجة تكبير'];
 const glowModes = ['ثابت', 'نابض', 'قوس قزح', 'بلون الرمز', 'موجة صفوف'];
-// Preset search colours as hue, saturation, lightness.
 const barPresets = [(0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (228.0, .65, .22), (262.0, .55, .32), (338.0, .6, .3), (160.0, .65, .18)];
 
 Color hueColor(double hue, [double sat = .7, double light = .5]) =>
@@ -89,7 +88,6 @@ class SearchBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final alpha = (255 * (1 - opts.d('clear', .4))).round();
-    // Lightness is kept visible so a chosen colour never looks black.
     final bg = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
     final bg2 = hueColor(opts.d('bgHue2', 190), opts.d('bgSat2', .7).clamp(.3, 1.0),
         opts.d('bgLight2', .4).clamp(.25, .65));
@@ -167,7 +165,6 @@ class SearchBox extends StatelessWidget {
   }
 }
 
-/// Living wallpaper: the gradient breathes, slides or sparkles by itself.
 class LiveWallpaper extends StatefulWidget {
   const LiveWallpaper({super.key, required this.child});
   final Widget child;
@@ -239,7 +236,6 @@ class _Stars extends CustomPainter {
   bool shouldRepaint(_Stars old) => old.t != t;
 }
 
-/// Rebuilds its child every frame, for animated glow and zoom.
 class LiveFx extends StatefulWidget {
   const LiveFx({super.key, required this.builder});
   final Widget Function(double t) builder;
@@ -367,7 +363,6 @@ class HomeSettingsPage extends StatelessWidget {
       card(icon, color, title, subtitle,
           trailing: Switch(value: opts.b(k, def), onChanged: (v) => opts.set(k, v)));
 
-  /// Free colour board, always visible: hue, saturation, lightness.
   Widget palette(String title, String hueKey, String satKey, String lightKey,
       double hue, double sat, double light) {
     final color = hueColor(opts.d(hueKey, hue), opts.d(satKey, sat), opts.d(lightKey, light));
@@ -404,7 +399,6 @@ class HomeSettingsPage extends StatelessWidget {
         ]));
   }
 
-  /// Drawn grid choices, like a desktop grid picker.
   Widget gridPicker() {
     const combos = [(4, 4), (4, 5), (5, 5), (5, 6), (6, 5), (6, 6)];
     return card(Icons.grid_view, const Color(0xFF0EA5A4), 'شبكة سطح المكتب',
@@ -457,6 +451,7 @@ class HomeSettingsPage extends StatelessWidget {
     final place = opts.n('search', 2);
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
     final custom = launcher.shape == 6 || opts.b('iconCustom');
+    final empty = opts.b('homeEmpty');
     final search = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: IgnorePointer(child: SearchBox()),
@@ -506,36 +501,42 @@ class HomeSettingsPage extends StatelessWidget {
                         const CircleAvatar(radius: 9, backgroundColor: Colors.black),
                       ]),
                     ),
-                    Container(
-                      margin: const EdgeInsets.fromLTRB(14, 14, 14, 4),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(28),
-                        borderRadius: BorderRadius.circular(opts.d('card', 22)),
-                      ),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${now.hour % 12 == 0 ? 12 : now.hour % 12}:${now.minute.toString().padLeft(2, '0')}',
-                              style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w300)),
-                          Text('${now.day}/${now.month}/${now.year}',
-                              style: TextStyle(fontSize: 14, color: Colors.white.withAlpha(180))),
-                        ]),
-                        const Spacer(),
-                        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Row(mainAxisSize: MainAxisSize.min, children: [
-                            const Icon(Icons.wb_sunny, color: Color(0xFFFFC53D), size: 28),
-                            const SizedBox(width: 6),
-                            Text(opts.b('f') ? '64°' : '18°',
-                                style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w300)),
+                    if (!empty) ...[
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(28),
+                          borderRadius: BorderRadius.circular(opts.d('card', 22)),
+                        ),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('${now.hour % 12 == 0 ? 12 : now.hour % 12}:${now.minute.toString().padLeft(2, '0')}',
+                                style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w300)),
+                            Text('${now.day}/${now.month}/${now.year}',
+                                style: TextStyle(fontSize: 14, color: Colors.white.withAlpha(180))),
                           ]),
-                          Text('غائم جزئياً',
-                              style: TextStyle(fontSize: 14, color: Colors.white.withAlpha(180))),
+                          const Spacer(),
+                          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.wb_sunny, color: Color(0xFFFFC53D), size: 28),
+                              const SizedBox(width: 6),
+                              Text(opts.b('f') ? '64°' : '18°',
+                                  style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w300)),
+                            ]),
+                            Text('غائم جزئياً',
+                                style: TextStyle(fontSize: 14, color: Colors.white.withAlpha(180))),
+                          ]),
                         ]),
-                      ]),
-                    ),
-                    if (place == 2 || place == 4) search,
+                      ),
+                      if (place == 2 || place == 4) search,
+                    ],
                     Expanded(
-                      child: LiveFx(builder: (t) {
+                      child: empty
+                          ? const Center(
+                              child: Icon(Icons.keyboard_arrow_up,
+                                  size: 54, color: Colors.white70))
+                          : LiveFx(builder: (t) {
                         final zoom = opts.n('zoomMode', 0);
                         final power = opts.d('zoomPower', .12).clamp(0.0, .35);
                         var scale = 1.0, angle = 0.0, opacity = 1.0;
@@ -630,7 +631,7 @@ class HomeSettingsPage extends StatelessWidget {
                         );
                       }),
                     ),
-                    if (place == 3 || place == 5) search,
+                    if (!empty && (place == 3 || place == 5)) search,
                     SizedBox(
                       height: 22,
                       child: Center(
@@ -657,23 +658,24 @@ class HomeSettingsPage extends StatelessWidget {
                         },
                       ),
                     ),
-                    if (place == 1) search,
-                    Container(
-                      margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                          color: Colors.white12, borderRadius: BorderRadius.circular(24)),
-                      child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                        for (var i = 0; i < 4; i++)
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: ShapeDecoration(
-                                shape: iconShape(46, BorderSide.none), color: sampleApps[i].$2),
-                            child: Icon(sampleApps[i].$1, size: 25, color: Colors.white),
-                          ),
-                      ]),
-                    ),
+                    if (!empty && place == 1) search,
+                    if (!empty)
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                            color: Colors.white12, borderRadius: BorderRadius.circular(24)),
+                        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                          for (var i = 0; i < 4; i++)
+                            Container(
+                              width: 46,
+                              height: 46,
+                              decoration: ShapeDecoration(
+                                  shape: iconShape(46, BorderSide.none), color: sampleApps[i].$2),
+                              child: Icon(sampleApps[i].$1, size: 25, color: Colors.white),
+                            ),
+                        ]),
+                      ),
                     Container(
                         width: 120,
                         height: 5,
@@ -704,6 +706,9 @@ class HomeSettingsPage extends StatelessWidget {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
                     children: [
+                      toggle(Icons.crop_square, const Color(0xFF0EA5A4),
+                          'الشاشة الرئيسية فارغة',
+                          'كل الصفحات فاضية، والتطبيقات من الدرج بس', 'homeEmpty'),
                       gridPicker(),
                       pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
                           'عدد الأيقونات في الصف الواحد',
