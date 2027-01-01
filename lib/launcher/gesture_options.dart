@@ -4,8 +4,6 @@ import '../core.dart';
 import 'config.dart';
 import 'home_options.dart';
 
-// Gesture settings. Nothing is preset, the user chooses every action
-// and the animation for every specialization in the phone.
 const gestureActions = [
   'بدون',
   'درج التطبيقات',
@@ -39,6 +37,210 @@ const gestureAnimations = [
   'انزلاق',
   'نبضة',
 ];
+
+// Full page picker: phone settings first, app drawer second,
+// then shortcuts and every app.
+class CustomPickerPage extends StatefulWidget {
+  const CustomPickerPage({super.key});
+  @override
+  State<CustomPickerPage> createState() => _CustomPickerPageState();
+}
+
+class _CustomPickerPageState extends State<CustomPickerPage> {
+  List<Map> allApps = launcher.apps;
+  String query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (allApps.isEmpty) load();
+  }
+
+  Future<void> load() async {
+    try {
+      final list = await installedApps();
+      if (mounted) setState(() => allApps = list);
+    } catch (_) {}
+  }
+
+  Widget tile(IconData icon, String label, String id, Color color,
+          {bool big = false}) =>
+      Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: () => Navigator.pop(context, (id, label)),
+          child: Container(
+            padding: EdgeInsets.all(big ? 18 : 12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [
+                color.withAlpha(big ? 90 : 45),
+                color.withAlpha(18),
+              ]),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: color.withAlpha(90)),
+            ),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Container(
+                width: big ? 56 : 44,
+                height: big ? 56 : 44,
+                decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(big ? 18 : 14)),
+                child: Icon(icon, color: Colors.white, size: big ? 30 : 23),
+              ),
+              const SizedBox(height: 8),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: big ? 15 : 12, fontWeight: FontWeight.bold)),
+            ]),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final shortcuts = <(IconData, String, String, Color)>[
+      (Icons.wifi, 'الواي فاي', 'phone:wifi', const Color(0xFF38BDF8)),
+      (Icons.bluetooth, 'البلوتوث', 'phone:bluetooth', const Color(0xFF3B82F6)),
+      (Icons.flashlight_on, 'الكشاف', 'phone:torch', const Color(0xFFFFC53D)),
+      (Icons.airplanemode_active, 'وضع الطيران', 'phone:airplane', const Color(0xFFF97316)),
+      (Icons.do_not_disturb, 'عدم الإزعاج', 'phone:dnd', const Color(0xFFEF4444)),
+      (Icons.brightness_6, 'السطوع', 'phone:brightness', const Color(0xFFFFC53D)),
+      (Icons.volume_up, 'الصوت', 'phone:volume', const Color(0xFF22C55E)),
+      (Icons.battery_full, 'البطارية', 'phone:battery', const Color(0xFF22C55E)),
+      (Icons.location_on, 'الموقع', 'phone:location', const Color(0xFFEC4899)),
+      (Icons.camera_alt, 'الكاميرا', 'phone:camera', const Color(0xFF8B2CF5)),
+      (Icons.lock, 'قفل الشاشة', 'phone:lock', const Color(0xFF64748B)),
+      (Icons.search, 'البحث', 'phone:search', const Color(0xFF0EA5A4)),
+    ];
+    final apps = allApps
+        .where((a) =>
+            query.isEmpty ||
+            (a['name'] as String).toLowerCase().contains(query.toLowerCase()))
+        .toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('اختار بحريتك')),
+      body: SafeArea(
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          TextField(
+            onChanged: (v) => setState(() => query = v),
+            decoration: InputDecoration(
+              hintText: 'ابحث عن تطبيق أو اختصار',
+              prefixIcon: const Icon(Icons.search),
+              filled: true,
+              fillColor: Colors.white.withAlpha(14),
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide.none),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+                child: tile(Icons.settings, 'إعدادات الهاتف', 'phone:settings',
+                    const Color(0xFF0EA5A4),
+                    big: true)),
+            const SizedBox(width: 12),
+            Expanded(
+                child: tile(Icons.apps, 'درج التطبيقات', 'phone:drawer',
+                    const Color(0xFF8B2CF5),
+                    big: true)),
+          ]),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(2, 20, 2, 10),
+            child: Text('اختصارات الهاتف',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold, color: Color(0xFF0EA5A4))),
+          ),
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: .82,
+            children: [
+              for (final (icon, label, id, color) in shortcuts)
+                tile(icon, label, id, color),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(2, 20, 2, 10),
+            child: Text('التطبيقات',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold, color: Color(0xFFEC4899))),
+          ),
+          if (apps.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('جاري تحميل التطبيقات...',
+                  textAlign: TextAlign.center),
+            ),
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: .82,
+            children: [
+              for (final a in apps)
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: () => Navigator.pop(
+                        context, (a['package'] as String, a['name'] as String)),
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(10),
+                        borderRadius: BorderRadius.circular(22),
+                        border:
+                            Border.all(color: Colors.white.withAlpha(16)),
+                      ),
+                      child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            CircleAvatar(
+                              radius: 22,
+                              backgroundColor: hueColor(
+                                      (a['name'] as String).hashCode %
+                                          360
+                                              .toDouble(),
+                                      .6,
+                                      .45)
+                                  .withAlpha(210),
+                              child: Text(
+                                  (a['name'] as String)
+                                      .characters
+                                      .first
+                                      .toUpperCase(),
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold)),
+                            ),
+                            const SizedBox(height: 7),
+                            Text(a['name'] as String,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 11)),
+                          ]),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+}
 
 class GestureSettingsPage extends StatelessWidget {
   const GestureSettingsPage({super.key});
@@ -93,7 +295,6 @@ class GestureSettingsPage extends StatelessWidget {
                 color: Color(0xFF0EA5A4))),
       );
 
-  // Custom chips so tapping the already chosen one still opens the window.
   Widget chips(List<String> labels, int value, ValueChanged<int> pick) =>
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -101,26 +302,29 @@ class GestureSettingsPage extends StatelessWidget {
           for (final (i, label) in labels.indexed)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => pick(i),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: i == value
-                        ? const Color(0xFF0EA5A4)
-                        : Colors.white.withAlpha(16),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                        color: i == value
-                            ? const Color(0xFF0EA5A4)
-                            : Colors.white.withAlpha(28)),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => pick(i),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: i == value
+                          ? const Color(0xFF0EA5A4)
+                          : Colors.white.withAlpha(16),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                          color: i == value
+                              ? const Color(0xFF0EA5A4)
+                              : Colors.white.withAlpha(28)),
+                    ),
+                    child: Text(label,
+                        style: TextStyle(
+                            color: i == value ? Colors.black : Colors.white,
+                            fontWeight: FontWeight.bold)),
                   ),
-                  child: Text(label,
-                      style: TextStyle(
-                          color: i == value ? Colors.black : Colors.white,
-                          fontWeight: FontWeight.bold)),
                 ),
               ),
             ),
@@ -128,233 +332,9 @@ class GestureSettingsPage extends StatelessWidget {
       );
 
   Future<void> pickCustom(BuildContext context, String k) async {
-    // Load the real apps here, the settings screen may not have them yet.
-    var allApps = launcher.apps;
-    if (allApps.isEmpty) {
-      try {
-        allApps = await installedApps();
-      } catch (_) {}
-    }
-    if (!context.mounted) return;
-    final shortcuts = <(IconData, String, String, Color)>[
-      (Icons.wifi, 'الواي فاي', 'phone:wifi', const Color(0xFF38BDF8)),
-      (Icons.bluetooth, 'البلوتوث', 'phone:bluetooth', const Color(0xFF3B82F6)),
-      (Icons.flashlight_on, 'الكشاف', 'phone:torch', const Color(0xFFFFC53D)),
-      (Icons.airplanemode_active, 'وضع الطيران', 'phone:airplane', const Color(0xFFF97316)),
-      (Icons.do_not_disturb, 'عدم الإزعاج', 'phone:dnd', const Color(0xFFEF4444)),
-      (Icons.brightness_6, 'السطوع', 'phone:brightness', const Color(0xFFFFC53D)),
-      (Icons.volume_up, 'الصوت', 'phone:volume', const Color(0xFF22C55E)),
-      (Icons.battery_full, 'البطارية', 'phone:battery', const Color(0xFF22C55E)),
-      (Icons.location_on, 'الموقع', 'phone:location', const Color(0xFFEC4899)),
-      (Icons.camera_alt, 'الكاميرا', 'phone:camera', const Color(0xFF8B2CF5)),
-      (Icons.lock, 'قفل الشاشة', 'phone:lock', const Color(0xFF64748B)),
-      (Icons.search, 'البحث', 'phone:search', const Color(0xFF0EA5A4)),
-    ];
-    final chosen = await showModalBottomSheet<(String, String)>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (c) {
-        var query = '';
-        Widget tile(IconData icon, String label, String id, Color color,
-                {bool big = false}) =>
-            InkWell(
-              borderRadius: BorderRadius.circular(22),
-              onTap: () => Navigator.pop(c, (id, label)),
-              child: Container(
-                padding: EdgeInsets.all(big ? 18 : 12),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [
-                    color.withAlpha(big ? 90 : 45),
-                    color.withAlpha(18),
-                  ]),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: color.withAlpha(90)),
-                ),
-                child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: big ? 56 : 44,
-                        height: big ? 56 : 44,
-                        decoration: BoxDecoration(
-                            color: color,
-                            borderRadius:
-                                BorderRadius.circular(big ? 18 : 14)),
-                        child: Icon(icon,
-                            color: Colors.white, size: big ? 30 : 23),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: big ? 15 : 12,
-                              fontWeight: FontWeight.bold)),
-                    ]),
-              ),
-            );
-        return StatefulBuilder(
-          builder: (c, setSheet) {
-            final apps = allApps
-                .where((a) =>
-                    query.isEmpty ||
-                    (a['name'] as String)
-                        .toLowerCase()
-                        .contains(query.toLowerCase()))
-                .toList();
-            return Container(
-              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(c).height * .82),
-              decoration: BoxDecoration(
-                color: const Color(0xFF14141C).withAlpha(245),
-                borderRadius: BorderRadius.circular(32),
-                border: Border.all(color: Colors.white.withAlpha(22)),
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const SizedBox(height: 12),
-                Container(
-                    width: 44,
-                    height: 5,
-                    decoration: BoxDecoration(
-                        color: Colors.white30,
-                        borderRadius: BorderRadius.circular(3))),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
-                  child: Text('اختار بحريتك',
-                      style:
-                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: TextField(
-                    onChanged: (v) => setSheet(() => query = v),
-                    decoration: InputDecoration(
-                      hintText: 'ابحث عن تطبيق أو اختصار',
-                      prefixIcon: const Icon(Icons.search),
-                      filled: true,
-                      fillColor: Colors.white.withAlpha(14),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          borderSide: BorderSide.none),
-                    ),
-                  ),
-                ),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      Row(children: [
-                        Expanded(
-                            child: tile(Icons.settings, 'إعدادات الهاتف',
-                                'phone:settings', const Color(0xFF0EA5A4),
-                                big: true)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                            child: tile(Icons.apps, 'درج التطبيقات',
-                                'phone:drawer', const Color(0xFF8B2CF5),
-                                big: true)),
-                      ]),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(2, 20, 2, 10),
-                        child: Text('اختصارات الهاتف',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF0EA5A4))),
-                      ),
-                      GridView.count(
-                        crossAxisCount: 4,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: .82,
-                        children: [
-                          for (final (icon, label, id, color) in shortcuts)
-                            tile(icon, label, id, color),
-                        ],
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(2, 20, 2, 10),
-                        child: Text('التطبيقات',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFFEC4899))),
-                      ),
-                      if (apps.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text('ما في تطبيق بالاسم ده',
-                              textAlign: TextAlign.center),
-                        ),
-                      GridView.count(
-                        crossAxisCount: 4,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: .82,
-                        children: [
-                          for (final a in apps)
-                            InkWell(
-                              borderRadius: BorderRadius.circular(22),
-                              onTap: () => Navigator.pop(c, (
-                                a['package'] as String,
-                                a['name'] as String
-                              )),
-                              child: Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withAlpha(10),
-                                  borderRadius: BorderRadius.circular(22),
-                                  border: Border.all(
-                                      color: Colors.white.withAlpha(16)),
-                                ),
-                                child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 22,
-                                        backgroundColor: hueColor(
-                                                (a['name'] as String)
-                                                        .hashCode %
-                                                    360
-                                                        .toDouble(),
-                                                .6,
-                                                .45)
-                                            .withAlpha(210),
-                                        child: Text(
-                                            (a['name'] as String)
-                                                .characters
-                                                .first
-                                                .toUpperCase(),
-                                            style: const TextStyle(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.bold)),
-                                      ),
-                                      const SizedBox(height: 7),
-                                      Text(a['name'] as String,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style:
-                                              const TextStyle(fontSize: 11)),
-                                    ]),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ]),
-            );
-          },
-        );
-      },
+    final chosen = await Navigator.push<(String, String)>(
+      context,
+      MaterialPageRoute(builder: (_) => const CustomPickerPage()),
     );
     if (chosen != null) {
       await opts.set('$k:app', chosen.$1);
@@ -373,10 +353,9 @@ class GestureSettingsPage extends StatelessWidget {
       [String? hint]) {
     final value = opts.n(k, 0).clamp(0, gestureActions.length - 1);
     final customName = opts.v['$k:appName'] as String? ?? '';
-    final subtitle = hint ??
-        (value == 17 && customName.isNotEmpty
-            ? customName
-            : gestureActions[value]);
+    final subtitle = value == 17 && customName.isNotEmpty
+        ? customName
+        : (hint ?? gestureActions[value]);
     return card(icon, color, title, subtitle,
         trailing: IconButton(
           icon: const Icon(Icons.play_circle_outline),
@@ -413,10 +392,11 @@ class GestureSettingsPage extends StatelessWidget {
     final anim = opts.n('anim:$target', 0)
         .clamp(0, gestureAnimations.length - 1);
     final speed = opts.d('gAnimSpeed', .18).clamp(.08, .6);
+    final customName = opts.v['gAnimCustom:appName'] as String? ?? '';
     return card(
       Icons.animation,
       const Color(0xFFEC4899),
-      'حركة ${gestureActions[target]}',
+      'حركة ${target == 17 && customName.isNotEmpty ? customName : gestureActions[target]}',
       gestureAnimations[anim],
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('التخصيص', style: TextStyle(fontWeight: FontWeight.bold)),
