@@ -76,7 +76,7 @@ class LauncherConfig extends ChangeNotifier {
       for (final e in (j['folders'] as Map).entries)
         e.key as String: List<String>.from(e.value)
     };
-    columns = ((j['columns'] ?? 4) as int).clamp(3, 6);
+    columns = ((j['columns'] ?? 4) as int).clamp(1, 10);
     size = ((j['size'] ?? 52) as num).toDouble().clamp(36, 56);
     labelSize = ((j['labelSize'] ?? 12) as num).toDouble().clamp(9, 15);
     labels = j['labels'] ?? true;
@@ -101,7 +101,7 @@ class LauncherConfig extends ChangeNotifier {
     horizontal = j['horizontal'] ?? false;
     font = ((j['font'] ?? 0) as int).clamp(0, 2);
     wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 111);
-    iconStyle = ((j['iconStyle'] ?? 0) as int).clamp(0, 4);
+    iconStyle = ((j['iconStyle'] ?? 0) as int).clamp(0, 6);
     wallPath = j['wallPath'] ?? '';
     dim = ((j['dim'] ?? 0.2) as num).toDouble().clamp(0, 0.8);
     blur = ((j['blur'] ?? 0) as num).toDouble().clamp(0, 15);
