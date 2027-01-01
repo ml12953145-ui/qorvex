@@ -37,7 +37,7 @@ class _SearchSettingsPageState extends State<SearchSettingsPage> {
     await opts.set(lk, l);
   }
 
-  Widget preview() {
+  Widget searchBar() {
     final surface = colorOf(0)
         .withAlpha((255 * (1 - opts.d('sbClear', 0))).round());
     final text = colorOf(1);
@@ -49,17 +49,8 @@ class _SearchSettingsPageState extends State<SearchSettingsPage> {
     final hint = (opts.v['sbHint'] as String?)?.isNotEmpty == true
         ? opts.v['sbHint'] as String
         : 'ابحث عن تطبيق';
-    return Container(
-      height: 170,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [
-          hueColor(260, .6, .25),
-          hueColor(320, .7, .35),
-        ]),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+    return Padding(
+      padding: const EdgeInsets.all(14),
       child: FractionallySizedBox(
         widthFactor: width,
         child: LiveFx(builder: (t) {
@@ -69,7 +60,7 @@ class _SearchSettingsPageState extends State<SearchSettingsPage> {
               for (var i = 0; i < 3; i++)
                 Positioned.fill(
                   child: Transform.scale(
-                    scale: 1 + ((t + i / 3) % 1) * .25,
+                    scale: 1 + ((t + i / 3) % 1) * .18,
                     child: Opacity(
                       opacity: (1 - ((t + i / 3) % 1)) * .5,
                       child: Container(
@@ -120,6 +111,135 @@ class _SearchSettingsPageState extends State<SearchSettingsPage> {
             ),
           ]);
         }),
+      ),
+    );
+  }
+
+  // Phone template, same as the other sections.
+  Widget preview(BuildContext context) {
+    final place = opts.n('drawerSearch', 0);
+    final accent = colorOf(2);
+    Widget button(double top, double height, {required bool left}) =>
+        Positioned(
+            top: top,
+            left: left ? 0 : null,
+            right: left ? null : 0,
+            child: Container(
+                width: 5,
+                height: height,
+                decoration: BoxDecoration(
+                    color: const Color(0xFF5B5B66),
+                    borderRadius: BorderRadius.circular(3))));
+    return FittedBox(
+      child: SizedBox(
+        width: 386,
+        height: 824,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(children: [
+            button(170, 56, left: true),
+            button(240, 90, left: true),
+            button(220, 110, left: false),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(56),
+                  border:
+                      Border.all(color: const Color(0xFF6E6E7A), width: 4)),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(44),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          hueColor(260, .6, .22),
+                          hueColor(320, .7, .3),
+                        ]),
+                  ),
+                  child: Column(children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
+                      child: Stack(alignment: Alignment.center, children: [
+                        Row(children: [
+                          Text(TimeOfDay.now().format(context),
+                              style: const TextStyle(fontSize: 13)),
+                          const Spacer(),
+                          const Icon(Icons.wifi, size: 15),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.battery_full, size: 15),
+                        ]),
+                        const CircleAvatar(
+                            radius: 9, backgroundColor: Colors.black),
+                      ]),
+                    ),
+                    if (place == 0) searchBar(),
+                    Expanded(
+                      child: GridView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 4, mainAxisExtent: 92),
+                        itemCount: 24,
+                        itemBuilder: (_, i) {
+                          final (icon, color, name) =
+                              sampleApps[i % sampleApps.length];
+                          final magnet = opts.b('sbMagnet', true) && i == 0;
+                          final s = magnet ? 62.0 : 52.0;
+                          return Opacity(
+                            opacity: opts.b('sbMagnet', true) && i > 3
+                                ? .55
+                                : 1,
+                            child: Column(children: [
+                              Container(
+                                width: s,
+                                height: s,
+                                decoration: BoxDecoration(
+                                  color: color,
+                                  borderRadius:
+                                      BorderRadius.circular(s * .3),
+                                  boxShadow: [
+                                    if (magnet)
+                                      BoxShadow(
+                                          color: accent,
+                                          blurRadius: 24,
+                                          spreadRadius: 3),
+                                  ],
+                                ),
+                                child: Icon(icon,
+                                    size: s * .55, color: Colors.white),
+                              ),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(3, 5, 3, 0),
+                                child: Text(name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11)),
+                              ),
+                            ]),
+                          );
+                        },
+                      ),
+                    ),
+                    if (place == 1) searchBar(),
+                    Container(
+                        width: 120,
+                        height: 5,
+                        margin: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                            color: Colors.white54,
+                            borderRadius: BorderRadius.circular(3))),
+                  ]),
+                ),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -304,11 +424,15 @@ class _SearchSettingsPageState extends State<SearchSettingsPage> {
         appBar: AppBar(title: const Text('البحث')),
         body: ListenableBuilder(
           listenable: Listenable.merge([opts, launcher]),
-          builder: (context, _) => ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              preview(),
-              const SizedBox(height: 12),
+          builder: (context, _) {
+            final bg = Theme.of(context).scaffoldBackgroundColor;
+            final phoneH = MediaQuery.sizeOf(context).height * 0.52;
+            return SafeArea(
+              child: Stack(children: [
+                Positioned.fill(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
+                    children: [
               section('مكان الشريط وسلوكه'),
               card(Icons.search, const Color(0xFF8B2CF5), 'موضع شريط البحث',
                   'مكان بحث القائمة',
@@ -431,8 +555,27 @@ class _SearchSettingsPageState extends State<SearchSettingsPage> {
                   'أقرب نتيجة تكبر وتتوهج والباقي يبهت', 'sbMagnet', true),
               toggle(Icons.auto_awesome, const Color(0xFFFFC53D),
                   'حروف طائرة', 'حروف كلمتك تطير فوق النتائج', 'sbLetters'),
-            ],
-          ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  top: 0, left: 0, right: 0, height: phoneH,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [bg, bg, bg.withAlpha(0)],
+                          stops: const [0, 0.82, 1]),
+                    ),
+                    child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 26),
+                        child: Center(child: preview(context))),
+                  ),
+                ),
+              ]),
+            );
+          },
         ),
       );
 }
