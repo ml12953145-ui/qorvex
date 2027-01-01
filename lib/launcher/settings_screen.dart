@@ -7,6 +7,7 @@ import '../data/store.dart';
 import 'config.dart';
 import 'home_options.dart';
 import 'icon.dart';
+import 'search_options.dart';
 import 'wallpaper.dart';
 
 class LauncherSettings extends StatelessWidget {
@@ -147,11 +148,29 @@ class LauncherSettings extends StatelessWidget {
     final s = launcher.size;
     final place = opts.n('drawerSearch', 0);
     final tint = hueColor(opts.d('drawerHue', 260), opts.d('drawerSat', .5), opts.d('drawerLight', .12));
+    final sbSurface = hueColor(opts.d('sbHue', 260), opts.d('sbSat', .25), opts.d('sbLight', .18))
+        .withAlpha((255 * (1 - opts.d('sbClear', 0))).round());
+    final sbText = hueColor(opts.d('sbTextHue', 0), opts.d('sbTextSat', 0), opts.d('sbTextLight', 1));
+    final sbAccent = hueColor(opts.d('sbAccentHue', 280), opts.d('sbAccentSat', .9), opts.d('sbAccentLight', .65));
     final search = Container(
       height: 46, margin: const EdgeInsets.all(14),
       padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(30)),
-      child: const Row(children: [Icon(Icons.search, size: 20), Spacer(), Icon(Icons.tune, size: 20)]),
+      decoration: BoxDecoration(
+        color: sbSurface,
+        borderRadius: BorderRadius.circular(opts.d('sbRadius', 30).clamp(0.0, 40.0)),
+        border: opts.b('sbOutline') ? Border.all(color: sbAccent, width: 2) : null,
+        boxShadow: [
+          if (opts.b('sbShadow', true))
+            const BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 5)),
+        ],
+      ),
+      child: Row(children: [
+        Icon(Icons.search, size: 20, color: sbAccent),
+        const SizedBox(width: 8),
+        Text('ابحث عن تطبيق', style: TextStyle(color: sbText, fontSize: 14)),
+        const Spacer(),
+        Icon(Icons.tune, size: 20, color: sbAccent),
+      ]),
     );
     return ColoredBox(
       color: tint.withAlpha((255 * opts.d('drawerTint', .35)).round()),
@@ -291,6 +310,15 @@ class LauncherSettings extends StatelessWidget {
                       slide(Icons.opacity, const Color(0xFF38BDF8), 'قوة لون الخلفية', 'قدر ظهور اللون فوق الخلفية',
                           opts.d('drawerTint', .35), 0, 1, (v) => opts.set('drawerTint', v), (x) => '${(x * 100).round()}%'),
                       section('البحث'),
+                      card(Icons.palette, const Color(0xFF8B2CF5), 'ألوان شريط البحث',
+                          'السطح والنص ولون التمييز، زي نوفا',
+                          trailing: const Icon(Icons.chevron_left),
+                          child: FilledButton.icon(
+                            icon: const Icon(Icons.color_lens),
+                            label: const Text('افتح ألوان البحث'),
+                            onPressed: () => Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => const SearchSettingsPage())),
+                          )),
                       pick(Icons.search, const Color(0xFF8B2CF5), 'موضع شريط البحث', 'مكان بحث القائمة',
                           const ['الأعلى', 'الأسفل', 'بدون'], opts.n('drawerSearch', 0),
                           (i) => opts.set('drawerSearch', i)),
@@ -332,7 +360,7 @@ class LauncherSettings extends StatelessWidget {
                           opts.b('drawerRemember'), (v) => opts.set('drawerRemember', v)),
                       toggle(Icons.loop, const Color(0xFF0EA5A4), 'تمرير لا نهائي', 'اسحب بين الصفحة الأولى والأخيرة',
                           opts.b('drawerLoop'), (v) => opts.set('drawerLoop', v)),
-                      toggle(Icons.tab, const Color(0xFF8B2CF5), 'تبويبات المجموعات', 'الكل، المجلدات، الأكثر استخداماً',
+                      toggle(Icons.tab, const Color(0xFF8B2CF5), 'تبويبات المجموعات', 'الكل والأكثر استخداماً',
                           opts.b('drawerTabs', true), (v) => opts.set('drawerTabs', v)),
                       toggle(Icons.folder, const Color(0xFFFFC53D), 'المجلدات أولاً', 'المجلدات قبل التطبيقات',
                           opts.b('drawerFoldersFirst', true), (v) => opts.set('drawerFoldersFirst', v)),
