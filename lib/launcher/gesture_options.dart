@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../core.dart';
@@ -38,8 +39,6 @@ const gestureAnimations = [
   'نبضة',
 ];
 
-// Small floating window: phone settings first, app drawer second,
-// then shortcuts and every app.
 class CustomPicker extends StatefulWidget {
   const CustomPicker({super.key});
   @override
@@ -101,6 +100,52 @@ class _CustomPickerState extends State<CustomPicker> {
         ),
       );
 
+  Widget dressRow() {
+    final hues = [260.0, 320.0, 190.0, 150.0, 40.0, 0.0];
+    final image = opts.v['pickerImage'] as String? ?? '';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+      child: Row(children: [
+        for (final h in hues)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () async {
+                await opts.set('pickerHue', h);
+                await opts.set('pickerImage', '');
+                if (mounted) setState(() {});
+              },
+              child: CircleAvatar(
+                  radius: 13, backgroundColor: hueColor(h, .8, .5)),
+            ),
+          ),
+        const Spacer(),
+        IconButton(
+          tooltip: 'صورة من الاستوديو',
+          icon: const Icon(Icons.photo_library),
+          onPressed: () async {
+            final path =
+                await designChannel.invokeMethod<String>('pickImage');
+            if (path != null) {
+              await opts.set('pickerImage', path);
+              if (mounted) setState(() {});
+            }
+          },
+        ),
+        if (image.isNotEmpty)
+          IconButton(
+            tooltip: 'مسح الصورة',
+            icon: const Icon(Icons.image_not_supported_outlined),
+            onPressed: () async {
+              await opts.set('pickerImage', '');
+              if (mounted) setState(() {});
+            },
+          ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final shortcuts = <(IconData, String, String, Color)>[
@@ -123,6 +168,9 @@ class _CustomPickerState extends State<CustomPicker> {
             (a['name'] as String).toLowerCase().contains(query.toLowerCase()))
         .toList();
     final size = MediaQuery.sizeOf(context);
+    final hue = opts.d('pickerHue', 260);
+    final image = opts.v['pickerImage'] as String? ?? '';
+    final clear = opts.d('pickerClear', .05).clamp(0.0, .8);
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
@@ -130,9 +178,28 @@ class _CustomPickerState extends State<CustomPicker> {
         width: size.width * .92,
         height: size.height * .68,
         decoration: BoxDecoration(
-          color: const Color(0xFF14141C).withAlpha(248),
+          gradient: image.isEmpty
+              ? LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [
+                    hueColor(hue, .55, .16)
+                        .withAlpha((255 * (1 - clear)).round()),
+                    hueColor(hue + 50, .6, .08)
+                        .withAlpha((255 * (1 - clear)).round()),
+                  ])
+              : null,
+          image: image.isEmpty
+              ? null
+              : DecorationImage(
+                  image: FileImage(File(image)),
+                  fit: BoxFit.cover,
+                  opacity: 1 - clear,
+                  colorFilter: ColorFilter.mode(
+                      Colors.black.withAlpha(120), BlendMode.darken),
+                ),
           borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: Colors.white.withAlpha(24)),
+          border: Border.all(color: hueColor(hue, .8, .6).withAlpha(120)),
           boxShadow: const [
             BoxShadow(color: Colors.black54, blurRadius: 30, offset: Offset(0, 12)),
           ],
@@ -150,8 +217,26 @@ class _CustomPickerState extends State<CustomPicker> {
             child: Text('اختار بحريتك',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           ),
+          dressRow(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 2),
+            child: Row(children: [
+              const Icon(Icons.opacity, size: 18),
+              Expanded(
+                child: Slider(
+                    value: clear,
+                    min: 0,
+                    max: .8,
+                    onChanged: (v) async {
+                      await opts.set('pickerClear', v);
+                      if (mounted) setState(() {});
+                    }),
+              ),
+              const Text('شفافية', style: TextStyle(fontSize: 12)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
             child: TextField(
               onChanged: (v) => setState(() => query = v),
               decoration: InputDecoration(
@@ -159,7 +244,7 @@ class _CustomPickerState extends State<CustomPicker> {
                 prefixIcon: const Icon(Icons.search, size: 20),
                 isDense: true,
                 filled: true,
-                fillColor: Colors.white.withAlpha(14),
+                fillColor: Colors.black.withAlpha(90),
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide.none),
@@ -227,10 +312,10 @@ class _CustomPickerState extends State<CustomPicker> {
                         child: Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: Colors.white.withAlpha(10),
+                            color: Colors.black.withAlpha(70),
                             borderRadius: BorderRadius.circular(18),
                             border:
-                                Border.all(color: Colors.white.withAlpha(16)),
+                                Border.all(color: Colors.white.withAlpha(20)),
                           ),
                           child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -417,33 +502,43 @@ class GestureSettingsPage extends StatelessWidget {
             value: x, min: min, max: max, onChanged: (v) => opts.set(k, v)));
   }
 
-  Widget animationPicker(BuildContext context) {
-    final target =
-        opts.n('gAnimFor', 1).clamp(0, gestureActions.length - 1);
+  Widget customBox(BuildContext context) {
+    final previewKey = opts.v['gPreview'] as String? ?? 'gUp';
+    final target = opts.n(previewKey, 0).clamp(0, gestureActions.length - 1);
+    final customName = opts.v['$previewKey:appName'] as String? ?? '';
+    return card(
+      Icons.tune,
+      const Color(0xFF0EA5A4),
+      'التخصيص',
+      target == 17 && customName.isNotEmpty
+          ? customName
+          : gestureActions[target],
+      child: chips(gestureActions, target, (i) async {
+        opts.set(previewKey, i);
+        opts.set('gAnimFor', i);
+        if (i == 17) await pickCustom(context, previewKey);
+      }),
+    );
+  }
+
+  // Animation in its own box, first right after the template.
+  Widget animationBox() {
+    final previewKey = opts.v['gPreview'] as String? ?? 'gUp';
+    final target = opts.n(previewKey, 0).clamp(0, gestureActions.length - 1);
     final anim = opts.n('anim:$target', 0)
         .clamp(0, gestureAnimations.length - 1);
     final speed = opts.d('gAnimSpeed', .18).clamp(.08, .6);
-    final customName = opts.v['gAnimCustom:appName'] as String? ?? '';
     return card(
       Icons.animation,
       const Color(0xFFEC4899),
-      'حركة ${target == 17 && customName.isNotEmpty ? customName : gestureActions[target]}',
+      'الأنميشن',
       gestureAnimations[anim],
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('التخصيص', style: TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        chips(gestureActions, target, (i) async {
-          opts.set('gAnimFor', i);
-          if (i == 17) await pickCustom(context, 'gAnimCustom');
-        }),
-        const SizedBox(height: 14),
-        const Text('الحركة', style: TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
         chips(gestureAnimations, anim, (i) {
           opts.set('anim:$target', i);
           opts.set('gAnimPlay', DateTime.now().millisecondsSinceEpoch);
         }),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         Row(children: [
           const Text('السرعة', style: TextStyle(fontWeight: FontWeight.bold)),
           const Spacer(),
@@ -515,9 +610,7 @@ class GestureSettingsPage extends StatelessWidget {
     final action = actionIndex == 17 && customName.isNotEmpty
         ? customName
         : gestureActions[actionIndex];
-    final target =
-        opts.n('gAnimFor', actionIndex).clamp(0, gestureActions.length - 1);
-    final anim = opts.n('anim:$target', 0)
+    final anim = opts.n('anim:$actionIndex', 0)
         .clamp(0, gestureAnimations.length - 1);
     return FittedBox(
       child: SizedBox(
@@ -700,8 +793,9 @@ class GestureSettingsPage extends StatelessWidget {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
                     children: [
-                      section('الأنميشن أولاً'),
-                      animationPicker(context),
+                      section('الأنميشن والتخصيص'),
+                      animationBox(),
+                      customBox(context),
                       section('زر الشاشة الرئيسية'),
                       toggle(Icons.home, const Color(0xFF22C55E),
                           'فقط على الشاشة الافتراضية',
