@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core.dart';
 import 'config.dart';
 import 'gesture_options.dart';
+import 'home_options.dart';
 
 class AnimOverlay extends StatefulWidget {
   final Widget child;
