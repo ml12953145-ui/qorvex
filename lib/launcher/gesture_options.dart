@@ -38,15 +38,15 @@ const gestureAnimations = [
   'نبضة',
 ];
 
-// Full page picker: phone settings first, app drawer second,
+// Small floating window: phone settings first, app drawer second,
 // then shortcuts and every app.
-class CustomPickerPage extends StatefulWidget {
-  const CustomPickerPage({super.key});
+class CustomPicker extends StatefulWidget {
+  const CustomPicker({super.key});
   @override
-  State<CustomPickerPage> createState() => _CustomPickerPageState();
+  State<CustomPicker> createState() => _CustomPickerState();
 }
 
-class _CustomPickerPageState extends State<CustomPickerPage> {
+class _CustomPickerState extends State<CustomPicker> {
   List<Map> allApps = launcher.apps;
   String query = '';
 
@@ -68,34 +68,34 @@ class _CustomPickerPageState extends State<CustomPickerPage> {
       Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(18),
           onTap: () => Navigator.pop(context, (id, label)),
           child: Container(
-            padding: EdgeInsets.all(big ? 18 : 12),
+            padding: EdgeInsets.all(big ? 12 : 8),
             decoration: BoxDecoration(
               gradient: LinearGradient(colors: [
                 color.withAlpha(big ? 90 : 45),
                 color.withAlpha(18),
               ]),
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: color.withAlpha(90)),
             ),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Container(
-                width: big ? 56 : 44,
-                height: big ? 56 : 44,
+                width: big ? 44 : 36,
+                height: big ? 44 : 36,
                 decoration: BoxDecoration(
                     color: color,
-                    borderRadius: BorderRadius.circular(big ? 18 : 14)),
-                child: Icon(icon, color: Colors.white, size: big ? 30 : 23),
+                    borderRadius: BorderRadius.circular(big ? 14 : 11)),
+                child: Icon(icon, color: Colors.white, size: big ? 24 : 19),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      fontSize: big ? 15 : 12, fontWeight: FontWeight.bold)),
+                      fontSize: big ? 13 : 10, fontWeight: FontWeight.bold)),
             ]),
           ),
         ),
@@ -122,119 +122,150 @@ class _CustomPickerPageState extends State<CustomPickerPage> {
             query.isEmpty ||
             (a['name'] as String).toLowerCase().contains(query.toLowerCase()))
         .toList();
-    return Scaffold(
-      appBar: AppBar(title: const Text('اختار بحريتك')),
-      body: SafeArea(
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          TextField(
-            onChanged: (v) => setState(() => query = v),
-            decoration: InputDecoration(
-              hintText: 'ابحث عن تطبيق أو اختصار',
-              prefixIcon: const Icon(Icons.search),
-              filled: true,
-              fillColor: Colors.white.withAlpha(14),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: BorderSide.none),
+    final size = MediaQuery.sizeOf(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      child: Container(
+        width: size.width * .92,
+        height: size.height * .68,
+        decoration: BoxDecoration(
+          color: const Color(0xFF14141C).withAlpha(248),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: Colors.white.withAlpha(24)),
+          boxShadow: const [
+            BoxShadow(color: Colors.black54, blurRadius: 30, offset: Offset(0, 12)),
+          ],
+        ),
+        child: Column(children: [
+          const SizedBox(height: 10),
+          Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                  color: Colors.white30,
+                  borderRadius: BorderRadius.circular(3))),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 2),
+            child: Text('اختار بحريتك',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
+            child: TextField(
+              onChanged: (v) => setState(() => query = v),
+              decoration: InputDecoration(
+                hintText: 'ابحث عن تطبيق أو اختصار',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white.withAlpha(14),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none),
+              ),
             ),
           ),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(
-                child: tile(Icons.settings, 'إعدادات الهاتف', 'phone:settings',
-                    const Color(0xFF0EA5A4),
-                    big: true)),
-            const SizedBox(width: 12),
-            Expanded(
-                child: tile(Icons.apps, 'درج التطبيقات', 'phone:drawer',
-                    const Color(0xFF8B2CF5),
-                    big: true)),
-          ]),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(2, 20, 2, 10),
-            child: Text('اختصارات الهاتف',
-                style: TextStyle(
-                    fontWeight: FontWeight.bold, color: Color(0xFF0EA5A4))),
-          ),
-          GridView.count(
-            crossAxisCount: 4,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: .82,
-            children: [
-              for (final (icon, label, id, color) in shortcuts)
-                tile(icon, label, id, color),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(2, 20, 2, 10),
-            child: Text('التطبيقات',
-                style: TextStyle(
-                    fontWeight: FontWeight.bold, color: Color(0xFFEC4899))),
-          ),
-          if (apps.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('جاري تحميل التطبيقات...',
-                  textAlign: TextAlign.center),
-            ),
-          GridView.count(
-            crossAxisCount: 4,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: .82,
-            children: [
-              for (final a in apps)
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(22),
-                    onTap: () => Navigator.pop(
-                        context, (a['package'] as String, a['name'] as String)),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(10),
-                        borderRadius: BorderRadius.circular(22),
-                        border:
-                            Border.all(color: Colors.white.withAlpha(16)),
-                      ),
-                      child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            CircleAvatar(
-                              radius: 22,
-                              backgroundColor: hueColor(
-                                      (a['name'] as String).hashCode %
-                                          360
-                                              .toDouble(),
-                                      .6,
-                                      .45)
-                                  .withAlpha(210),
-                              child: Text(
-                                  (a['name'] as String)
-                                      .characters
-                                      .first
-                                      .toUpperCase(),
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold)),
-                            ),
-                            const SizedBox(height: 7),
-                            Text(a['name'] as String,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 11)),
-                          ]),
-                    ),
-                  ),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.all(14), children: [
+              Row(children: [
+                Expanded(
+                    child: tile(Icons.settings, 'إعدادات الهاتف',
+                        'phone:settings', const Color(0xFF0EA5A4),
+                        big: true)),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: tile(Icons.apps, 'درج التطبيقات', 'phone:drawer',
+                        const Color(0xFF8B2CF5),
+                        big: true)),
+              ]),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(2, 16, 2, 8),
+                child: Text('اختصارات الهاتف',
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold, color: Color(0xFF0EA5A4))),
+              ),
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: .85,
+                children: [
+                  for (final (icon, label, id, color) in shortcuts)
+                    tile(icon, label, id, color),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(2, 16, 2, 8),
+                child: Text('التطبيقات',
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold, color: Color(0xFFEC4899))),
+              ),
+              if (apps.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text('جاري تحميل التطبيقات...',
+                      textAlign: TextAlign.center),
                 ),
-            ],
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: .85,
+                children: [
+                  for (final a in apps)
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => Navigator.pop(context,
+                            (a['package'] as String, a['name'] as String)),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(10),
+                            borderRadius: BorderRadius.circular(18),
+                            border:
+                                Border.all(color: Colors.white.withAlpha(16)),
+                          ),
+                          child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: hueColor(
+                                          (a['name'] as String).hashCode %
+                                              360
+                                                  .toDouble(),
+                                          .6,
+                                          .45)
+                                      .withAlpha(210),
+                                  child: Text(
+                                      (a['name'] as String)
+                                          .characters
+                                          .first
+                                          .toUpperCase(),
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold)),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(a['name'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 10)),
+                              ]),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ]),
           ),
         ]),
       ),
@@ -332,9 +363,9 @@ class GestureSettingsPage extends StatelessWidget {
       );
 
   Future<void> pickCustom(BuildContext context, String k) async {
-    final chosen = await Navigator.push<(String, String)>(
-      context,
-      MaterialPageRoute(builder: (_) => const CustomPickerPage()),
+    final chosen = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => const CustomPicker(),
     );
     if (chosen != null) {
       await opts.set('$k:app', chosen.$1);
