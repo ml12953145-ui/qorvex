@@ -7,6 +7,7 @@ import 'config.dart';
 import 'home_options.dart';
 
 /// 0 = none, -1 = the user's picture, 1.. = these gradients.
+/// 100..105 = iPhone black walls, 106..111 = Android 18 walls.
 const gradients = <List<Color>>[
   [Color(0xFF2B0A57), Color(0xFF07051A)],
   [Color(0xFF0B3D91), Color(0xFF020617)],
@@ -29,6 +30,49 @@ const wallAnims = [
   'نبض الضوء', 'النجوم المتساقطة', 'الدوران الحالم',
 ];
 
+const _studioHues = [265.0, 210.0, 330.0, 150.0, 25.0, 45.0];
+
+Widget wallPreview(int w) =>
+    CustomPaint(painter: _StudioWall(w), size: Size.infinite);
+
+class _StudioWall extends CustomPainter {
+  _StudioWall(this.w);
+  final int w;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final iphone = w < 106;
+    final hue = _studioHues[(w - 100) % 6];
+    canvas.drawRect(
+        Offset.zero & size,
+        Paint()
+          ..color = iphone
+              ? Colors.black
+              : HSLColor.fromAHSL(1, hue, .65, .32).toColor());
+    void glow(Offset c, double r, double h, double a) {
+      canvas.drawCircle(
+          c,
+          r,
+          Paint()
+            ..shader = RadialGradient(colors: [
+              HSLColor.fromAHSL(a, h % 360, .95, .6).toColor(),
+              Colors.transparent,
+            ]).createShader(Rect.fromCircle(center: c, radius: r)));
+    }
+
+    if (iphone) {
+      glow(Offset(size.width / 2, size.height * .42), size.width * .75, hue, .95);
+      glow(Offset(size.width / 2, size.height * .42), size.width * .38, hue + 40, .8);
+    } else {
+      glow(Offset(size.width * .2, size.height * .2), size.width * .8, hue, .9);
+      glow(Offset(size.width * .85, size.height * .55), size.width * .75, hue + 70, .85);
+      glow(Offset(size.width * .35, size.height * .9), size.width * .8, hue + 140, .8);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StudioWall old) => old.w != w;
+}
+
 class Wallpaper extends StatefulWidget {
   const Wallpaper({super.key, required this.child, this.fallback});
   final Widget child;
@@ -49,15 +93,13 @@ class _WallpaperState extends State<Wallpaper>
     super.dispose();
   }
 
-  /// Home options drive the real wallpaper too, not only the preview.
-  /// wallMove: 1 slide, 2 colour breathing, 3 polar wave, 4 star dust.
   int get kind {
     if (!opts.b('wallScroll')) return launcher.wallAnim;
     return switch (opts.n('wallMove', 1)) {
-      1 => 3, // انزلاق حي = انجراف
-      2 => 2, // تنفس لوني = تنفس
-      3 => 1, // موجة قطبية = الموجة الحية
-      4 => 5, // غبار نجمي = نجوم
+      1 => 3,
+      2 => 2,
+      3 => 1,
+      4 => 5,
       _ => 0,
     };
   }
@@ -96,7 +138,6 @@ class _WallpaperState extends State<Wallpaper>
             transform: m,
             child: Transform.scale(scale: 1.18, child: child),
           ),
-          // Colour breathing and the polar wave wash colour over the picture.
           if (opts.b('wallScroll') && opts.n('wallMove', 1) == 2)
             ColoredBox(
                 color: hueColor(260 + 70 * (s + 1) / 2, .8, .45)
@@ -134,10 +175,11 @@ class _WallpaperState extends State<Wallpaper>
                       tileMode: TileMode.clamp),
                   child: back);
             }
+          } else if (w >= 100) {
+            back = wallPreview(w);
           } else if (w >= 12) {
             back = CustomPaint(painter: ArtPainter(w - 12), size: Size.infinite);
           } else {
-            // With live movement on, never leave the screen empty.
             final colors = w > 0
                 ? gradients[w - 1]
                 : widget.fallback ??
