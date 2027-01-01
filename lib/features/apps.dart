@@ -181,24 +181,119 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
 
   Widget folderTile(String name) {
     final raw = opts.v['cover:$name'] as String?;
-    final cover = (raw == null || raw.isEmpty) ? null : raw;
+    final global = opts.b('fCover') ? opts.v['fCoverPath'] as String? : null;
+    final cover = (raw != null && raw.isNotEmpty)
+        ? raw
+        : (global != null && global.isNotEmpty ? global : null);
+    // Folder size and shape come from the folder settings, not fixed.
+    final s = size * opts.d('fIcon', 1).clamp(.7, 1.3);
+    final shape = opts.n('fShape', 0);
+    final w = shape == 8 ? s * 1.3 : s;
+    final h = shape == 8 ? s * .82 : s;
+    final r = switch (shape) {
+      1 => s / 2,
+      2 => s * .32,
+      3 => s * .06,
+      4 => s * .42,
+      5 => s * .22,
+      6 => s * .18,
+      7 => s * .45,
+      8 => s * .14,
+      _ => s * .3,
+    };
+    final bg = opts.b('fMatchWin')
+        ? hueColor(opts.d('fWinHue', 260), opts.d('fWinSat', .3),
+            opts.d('fWinLight', .2))
+        : hueColor(opts.d('fBgHue', 260), opts.d('fBgSat', .35),
+            opts.d('fBgLight', .3));
+    final inside = byIds(folders[name]!);
+    Widget body() {
+      if (cover != null) {
+        return Image.file(File(cover),
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Icon(Icons.folder));
+      }
+      final look = opts.n('fLook', 0);
+      if (look == 3) {
+        return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (final a in inside.take(3))
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 1),
+                child: icon(a, w * .28)),
+        ]);
+      }
+      if ((look == 1 || look == 2) && inside.isNotEmpty) {
+        return Stack(children: [
+          for (var i = min(2, inside.length - 1); i >= 0; i--)
+            Positioned(
+                left: w * .18 + (look == 2 ? (i - 1) * w * .18 : i * w * .1),
+                top: h * .18,
+                child: Transform.rotate(
+                    angle: look == 2 ? (i - 1) * .35 : 0,
+                    child: icon(inside[i], s * .55))),
+        ]);
+      }
+      final cols = look == 4 ? 2 : 3;
+      return GridView.count(
+        crossAxisCount: cols,
+        padding: EdgeInsets.all(s * .1),
+        mainAxisSpacing: s * .06,
+        crossAxisSpacing: s * .06,
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          for (final a in inside.take(cols * cols)) icon(a, s * .2),
+        ],
+      );
+    }
+
     return tile(
-      Container(
-        width: size,
-        height: size,
-        padding: cover == null ? const EdgeInsets.all(4) : EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-            color: Colors.white12, borderRadius: BorderRadius.circular(14)),
-        child: cover == null
-            ? Wrap(spacing: 2, runSpacing: 2, children: [
-                for (final a in byIds(folders[name]!).take(4))
-                  icon(a, (size - 10) / 2),
-              ])
-            : Image.file(File(cover),
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Icon(Icons.folder)),
-      ),
+      Stack(clipBehavior: Clip.none, children: [
+        Container(
+          width: w,
+          height: h,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: bg.withAlpha((255 * (1 - opts.d('fClear', .25))).round()),
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(r),
+              topRight: Radius.circular(shape == 7 ? s * .08 : r),
+              bottomLeft: Radius.circular(r),
+              bottomRight: Radius.circular(r),
+            ),
+            border: opts.b('fOutline')
+                ? Border.all(
+                    color: hueColor(opts.d('fAccentHue', 280), .9, .65),
+                    width: 2)
+                : null,
+            boxShadow: [
+              if (opts.b('fShadow', true))
+                const BoxShadow(
+                    color: Colors.black54, blurRadius: 10, offset: Offset(0, 5)),
+            ],
+          ),
+          child: body(),
+        ),
+        if (opts.b('fBadge', true))
+          Positioned(
+            top: -6,
+            right: -6,
+            child: CircleAvatar(
+              radius: 11,
+              backgroundColor: hueColor(opts.d('fAccentHue', 280), .9, .55),
+              child: Text('${inside.length}',
+                  style: const TextStyle(fontSize: 11, color: Colors.white)),
+            ),
+          ),
+        if (opts.b('fLock'))
+          const Positioned(
+            bottom: -6,
+            right: -6,
+            child: CircleAvatar(
+                radius: 11,
+                backgroundColor: Colors.black87,
+                child: Icon(Icons.lock, size: 12, color: Colors.white)),
+          ),
+      ]),
       name,
       onTap: () => openFolder(name),
       onLongPress: () => folderMenu(name),
