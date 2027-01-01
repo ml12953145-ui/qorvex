@@ -7,6 +7,7 @@ import '../core.dart';
 import '../launcher/menu_settings.dart';
 import '../data/store.dart';
 import '../launcher/config.dart';
+import '../launcher/folder_cover.dart';
 import '../launcher/home_options.dart';
 import '../launcher/icon.dart';
 import '../launcher/settings_screen.dart';
@@ -185,10 +186,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
 
   Widget folderTile(String name) {
     final raw = opts.v['cover:$name'] as String?;
-    final global = opts.b('fCover') ? opts.v['fCoverPath'] as String? : null;
-    final cover = (raw != null && raw.isNotEmpty)
-        ? raw
-        : (global != null && global.isNotEmpty ? global : null);
+    final cover = (raw != null && raw.isNotEmpty) ? raw : null;
     final w = folderW;
     final h = folderH;
     final s = min(w, h);
@@ -275,7 +273,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                     color: Colors.black54, blurRadius: 10, offset: Offset(0, 5)),
             ],
           ),
-          child: body(),
+          child: FolderCover(width: w, height: h, apps: body()),
         ),
         if (opts.b('fBadge', true))
           Positioned(
@@ -304,7 +302,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
-  // Folders float free over the drawer, where the arrows put them.
   Widget folderLayer(List<String> names) {
     final rows = opts.n('fRows', 0);
     final rowH = size + 40;
@@ -698,7 +695,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       shown.sort((a, b) => useScore(b).compareTo(useScore(a)));
     }
     final names = searching ? <String>[] : folders.keys.toList();
-    // In "الكل" folders float free, they are not items in the grid.
     final List<Object> items = switch (activeTab) {
       1 => [...names],
       2 => [...shown.where((a) => useScore(a) > 0)],
