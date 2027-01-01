@@ -184,11 +184,11 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         },
       );
 
-  Widget folderTile(String name) {
+  Widget folderTile(String name, {double? width, double? height}) {
     final raw = opts.v['cover:$name'] as String?;
     final cover = (raw != null && raw.isNotEmpty) ? raw : null;
-    final w = folderW;
-    final h = folderH;
+    final w = width ?? folderW;
+    final h = height ?? folderH;
     final s = min(w, h);
     final shape = opts.n('fShape', 0);
     final r = switch (shape) {
@@ -324,7 +324,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         _ => const SizedBox(),
       };
 
-  // Rows by hand: the folder reserves its own space and apps flow around it.
   Widget drawer(List<Object> items, List<String> folderNames) {
     if (launcher.horizontal) {
       final all = [...folderNames, ...items];
@@ -348,41 +347,79 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
 
     final screenW = MediaQuery.sizeOf(context).width;
     final cellW = screenW / columns;
-    final span = (folderW / cellW).ceil().clamp(1, columns);
-    // Arrows pick the row and the column. fRows adds rows on top of that.
+    final rowH = size + 40;
+    // The folder reserves a full rectangle: columns wide, rows tall.
+    final spanC = (folderW / cellW).ceil().clamp(1, columns);
+    final spanR = (folderH / rowH).ceil().clamp(1, 3);
     final baseRow = ((opts.d('fY', -1).clamp(-1.0, 1.0) + 1) / 2 * 6).round();
     final folderRow = max(0, baseRow + opts.n('fRows', 0));
-    final maxCol = columns - span;
+    final maxCol = columns - spanC;
     final folderCol =
         ((opts.d('fX', 0).clamp(-1.0, 1.0) + 1) / 2 * maxCol).round();
+    final fillW = spanC * cellW - 14;
+    final fillH = spanR * rowH - 40;
+
+    bool inFolder(int r, int c) =>
+        folderNames.isNotEmpty &&
+        r >= folderRow &&
+        r < folderRow + spanR &&
+        c >= folderCol &&
+        c < folderCol + spanC;
 
     final queue = [...items];
     final rows = <Widget>[];
     var r = 0;
-    while (queue.isNotEmpty || (folderNames.isNotEmpty && r <= folderRow)) {
+    while (queue.isNotEmpty ||
+        (folderNames.isNotEmpty && r < folderRow + spanR)) {
       final cells = <Widget>[];
-      var col = 0;
-      var rowH = size + 40;
-      while (col < columns) {
-        if (folderNames.isNotEmpty && r == folderRow && col == folderCol) {
-          rowH = max(rowH, folderH + 40);
+      var c = 0;
+      while (c < columns) {
+        if (r == folderRow && c == folderCol && folderNames.isNotEmpty) {
           cells.add(Expanded(
-            flex: span,
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              children: [for (final n in folderNames) folderTile(n)],
+            flex: spanC,
+            child: SizedBox(
+              height: spanR * rowH,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final n in folderNames)
+                    folderTile(n, width: fillW, height: fillH),
+                ],
+              ),
             ),
           ));
-          col += span;
+          c += spanC;
+        } else if (inFolder(r, c)) {
+          // Covered by the folder rectangle above: keep the space empty
+          // in this row, the folder itself is drawn from its first row.
+          cells.add(const Expanded(child: SizedBox()));
+          c++;
         } else if (queue.isNotEmpty) {
           cells.add(Expanded(child: cellOf(queue.removeAt(0))));
-          col++;
+          c++;
         } else {
           cells.add(const Expanded(child: SizedBox()));
-          col++;
+          c++;
         }
       }
-      rows.add(SizedBox(height: rowH, child: Row(children: cells)));
+      // The folder row is taller; rows under it shrink so total height
+      // stays spanR rows and apps beside it keep flowing.
+      final h = (folderNames.isNotEmpty &&
+              r > folderRow &&
+              r < folderRow + spanR)
+          ? 0.0
+          : (r == folderRow && folderNames.isNotEmpty ? spanR * rowH : rowH);
+      rows.add(SizedBox(
+        height: h,
+        child: OverflowBox(
+          maxHeight: spanR * rowH,
+          alignment: Alignment.topCenter,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: cells,
+          ),
+        ),
+      ));
       r++;
       if (r > 500) break;
     }
