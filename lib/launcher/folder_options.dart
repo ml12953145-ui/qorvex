@@ -1,10 +1,10 @@
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core.dart';
 import 'config.dart';
+import 'folder_cover.dart';
 import 'home_options.dart';
 import 'icon.dart';
 
@@ -144,7 +144,7 @@ class FolderSettingsPage extends StatelessWidget {
     final bg = opts.b('fMatchWin')
         ? hueColor(opts.d('fWinHue', 260), opts.d('fWinSat', .3), opts.d('fWinLight', .2))
         : hueColor(opts.d('fBgHue', 260), opts.d('fBgSat', .35), opts.d('fBgLight', .3));
-    Widget inside = switch (look) {
+    final Widget apps = switch (look) {
       1 => Stack(children: [
           for (var i = 2; i >= 0; i--)
             Positioned(left: i * w * .12, top: i * h * .1, child: miniApp(i, s * .62)),
@@ -185,19 +185,6 @@ class FolderSettingsPage extends StatelessWidget {
           children: [for (var i = 0; i < 9; i++) miniApp(i, s * .2)],
         ),
     };
-    if (opts.b('fCover')) {
-      final path = opts.v['fCoverPath'] as String? ?? '';
-      inside = path.isEmpty
-          ? Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(colors: [Color(0xFF7B3FF2), Color(0xFFEC4899)]),
-              ),
-              child: const Center(child: Icon(Icons.photo, color: Colors.white, size: 34)),
-            )
-          : Image.file(File(path), fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) =>
-                  const Center(child: Icon(Icons.broken_image, color: Colors.white)));
-    }
     return Stack(clipBehavior: Clip.none, children: [
       Container(
         width: w, height: h,
@@ -218,7 +205,7 @@ class FolderSettingsPage extends StatelessWidget {
               const BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 6)),
           ],
         ),
-        child: inside,
+        child: FolderCover(width: w, height: h, apps: apps),
       ),
       if (opts.b('fBadge', true))
         Positioned(
@@ -485,7 +472,6 @@ class FolderSettingsPage extends StatelessWidget {
         ]));
   }
 
-  // Arrows only: move the folder step by step, free in every direction.
   Widget placeBoard() {
     final x = opts.d('fX', 0).clamp(-1.0, 1.0);
     final y = opts.d('fY', -1).clamp(-1.0, 1.0);
@@ -566,12 +552,90 @@ class FolderSettingsPage extends StatelessWidget {
         ]));
   }
 
+  // All the living covers, every option available.
+  List<Widget> coverCards(BuildContext context) => [
+        pick(Icons.auto_awesome, const Color(0xFFEC4899), 'غلاف المجلد الحي',
+            'ساعة، سحب، طقس، تاريخ، وكل الخيارات',
+            coverModes, opts.n('fCoverMode', 0), (i) => opts.set('fCoverMode', i)),
+        toggle(Icons.gradient, const Color(0xFF7B3FF2), 'تدرج لونين',
+            'الغلاف بلون واحد أو تدرج بين لونين', 'fCoverGrad', true),
+        palette('لون الغلاف الأول', 'fCoverHue', 'fCoverSat', 'fCoverLight', 280, .8, .55),
+        palette('لون الغلاف التاني', 'fCover2Hue', 'fCover2Sat', 'fCover2Light', 330, .85, .55),
+        palette('لون رسم الغلاف', 'fCoverInkHue', 'fCoverInkSat', 'fCoverInkLight', 0, 0, 1),
+        pick(Icons.cloud, const Color(0xFF38BDF8), 'حالة الطقس',
+            'مشمس، غائم، مطر، ثلج، أو رعد',
+            weatherModes, opts.n('fWeather', 0), (i) => opts.set('fWeather', i)),
+        slide(Icons.thermostat, const Color(0xFFF97316), 'درجة الحرارة',
+            'الرقم البظهر مع الطقس', 'fTempD', 32, -10, 50,
+            (x) => '${x.round()}°'),
+        slide(Icons.battery_full, const Color(0xFF22C55E), 'حلقة البطارية',
+            'نسبة الحلقة على الغلاف', 'fBattery', .75, 0, 1, percent),
+        pick(Icons.emoji_emotions, const Color(0xFFF59E0B), 'الإيموجي الحي',
+            'اختر وش المجلد', coverEmojis, opts.n('fEmoji', 0),
+            (i) => opts.set('fEmoji', i)),
+        card(Icons.photo_library, const Color(0xFF0EA5A4), 'صورة الغلاف',
+            'صورة من الاستوديو لعرض الصور الحي',
+            child: FilledButton.icon(
+              icon: const Icon(Icons.photo),
+              label: const Text('اختر صورة'),
+              onPressed: () async {
+                try {
+                  final path = await const MethodChannel('qorvex/apps')
+                      .invokeMethod<String>('pickImage');
+                  if (path != null) {
+                    await opts.set('fCoverPath', path);
+                    await opts.set('fCoverMode', 10);
+                  }
+                } catch (_) {}
+              },
+            )),
+        card(Icons.sticky_note_2, const Color(0xFFFACC15), 'ملاحظة وعد تنازلي',
+            'اكتب ملاحظة، أو اسم المناسبة وعدد أيامها',
+            child: Column(children: [
+              Row(children: [
+                Expanded(child: OutlinedButton(
+                  onPressed: () async {
+                    final v = await askName(context, opts.v['fNote'] as String? ?? '', 'الملاحظة');
+                    if (v != null) {
+                      await opts.set('fNote', v);
+                      await opts.set('fCoverMode', 13);
+                    }
+                  },
+                  child: const Text('اكتب ملاحظة'),
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: OutlinedButton(
+                  onPressed: () async {
+                    final v = await askName(context, opts.v['fCountName'] as String? ?? '', 'اسم المناسبة');
+                    if (v != null) {
+                      await opts.set('fCountName', v);
+                      await opts.set('fCoverMode', 12);
+                    }
+                  },
+                  child: const Text('اسم المناسبة'),
+                )),
+              ]),
+              const SizedBox(height: 8),
+              Text('العد التنازلي: ${opts.n('fCountDays', 7)} يوم'),
+              Slider(
+                value: opts.n('fCountDays', 7).toDouble(),
+                min: 1, max: 90, divisions: 89,
+                onChanged: (v) => opts.set('fCountDays', v.round()),
+              ),
+            ])),
+      ];
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('المجلدات')),
         body: ListenableBuilder(
           listenable: Listenable.merge([opts, launcher]),
           builder: (context, _) {
+            // Keep the weather number in sync with its slider.
+            final temp = opts.d('fTempD', 32).round();
+            if (opts.n('fTemp', 32) != temp) {
+              Future.microtask(() => opts.set('fTemp', temp));
+            }
             final phoneH = MediaQuery.sizeOf(context).height * 0.52;
             return SafeArea(
               child: Stack(children: [
@@ -582,6 +646,7 @@ class FolderSettingsPage extends StatelessWidget {
                       myFolders(context),
                       placeBoard(),
                       sizeBoard(),
+                      ...coverCards(context),
                       pick(Icons.category, const Color(0xFFEC4899), 'شكل الخلفية',
                           'دائري، مربع، مستطيل، وباقي الأشكال',
                           folderShapes, opts.n('fShape', 0), (i) => opts.set('fShape', i)),
@@ -591,37 +656,6 @@ class FolderSettingsPage extends StatelessWidget {
                       pick(Icons.folder_open, const Color(0xFFF59E0B), 'مظهر أيقونة المجلد',
                           'شبكة، قائمة، مروحة، خط، إعادة اتصال، أو حي يتبدل براهو',
                           folderLooks, opts.n('fLook', 0), (i) => opts.set('fLook', i)),
-                      card(Icons.photo, const Color(0xFF7B3FF2), 'غلاف صورة',
-                          'صورة من الاستوديو تبقى وش المجلد',
-                          trailing: Switch(
-                              value: opts.b('fCover'),
-                              onChanged: (v) => opts.set('fCover', v)),
-                          child: Row(children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                icon: const Icon(Icons.photo_library),
-                                label: const Text('اختر صورة'),
-                                onPressed: () async {
-                                  try {
-                                    final path = await const MethodChannel('qorvex/apps')
-                                        .invokeMethod<String>('pickImage');
-                                    if (path != null) {
-                                      await opts.set('fCoverPath', path);
-                                      await opts.set('fCover', true);
-                                    }
-                                  } catch (_) {}
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            IconButton.filledTonal(
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () {
-                                opts.set('fCoverPath', '');
-                                opts.set('fCover', false);
-                              },
-                            ),
-                          ])),
                       toggle(Icons.auto_awesome, const Color(0xFF38BDF8), 'لون تلقائي',
                           'لون المجلد من ألوان تطبيقاته', 'fAutoColor', true),
                       palette('لون خلفية المجلد', 'fBgHue', 'fBgSat', 'fBgLight', 260, .35, .3),
