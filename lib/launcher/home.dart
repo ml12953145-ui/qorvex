@@ -138,6 +138,44 @@ class _HomeState extends State<Home> {
     }
   }
 
+  // Execute exactly what the user picked, including phone things
+  // and the custom app or shortcut from the picker window.
+  void runCustom(String k) {
+    final id = opts.v['$k:app'] as String? ?? '';
+    if (id.isEmpty) return;
+    switch (id) {
+      case 'phone:settings':
+        designChannel.invokeMethod('phoneSettings');
+      case 'phone:drawer':
+      case 'phone:search':
+        widget.openApps();
+      case 'phone:wifi':
+        designChannel.invokeMethod('wifiSettings');
+      case 'phone:bluetooth':
+        designChannel.invokeMethod('bluetoothSettings');
+      case 'phone:torch':
+        designChannel.invokeMethod('torch');
+      case 'phone:airplane':
+        designChannel.invokeMethod('airplaneSettings');
+      case 'phone:dnd':
+        designChannel.invokeMethod('dndSettings');
+      case 'phone:brightness':
+        designChannel.invokeMethod('brightnessSettings');
+      case 'phone:volume':
+        designChannel.invokeMethod('volumeSettings');
+      case 'phone:battery':
+        designChannel.invokeMethod('batterySettings');
+      case 'phone:location':
+        designChannel.invokeMethod('locationSettings');
+      case 'phone:camera':
+        designChannel.invokeMethod('camera');
+      case 'phone:lock':
+        designChannel.invokeMethod('lock');
+      default:
+        designChannel.invokeMethod('launch', id);
+    }
+  }
+
   void runGesture(String k) {
     final action = opts.n(k, 0);
     if (action == 0) return;
@@ -161,6 +199,20 @@ class _HomeState extends State<Home> {
         homeMenu();
       case 9:
         opts.set('emptyPage', !opts.b('emptyPage'));
+      case 11:
+        designChannel.invokeMethod('phoneSettings');
+      case 12:
+        designChannel.invokeMethod('wifiSettings');
+      case 13:
+        designChannel.invokeMethod('bluetoothSettings');
+      case 14:
+        designChannel.invokeMethod('torch');
+      case 15:
+        designChannel.invokeMethod('airplaneSettings');
+      case 16:
+        designChannel.invokeMethod('dndSettings');
+      case 17:
+        runCustom(k);
     }
   }
 
@@ -214,7 +266,6 @@ class _HomeState extends State<Home> {
   }
 
   void handleSwipe(Offset start, Offset d, Size size) {
-    // Fire as soon as the finger crosses a short threshold, mid-swipe.
     final dist = min(opts.d('gDistance', 120).clamp(50.0, 260.0), 70.0);
     if (d.distance < dist) return;
     fired = true;
@@ -298,7 +349,6 @@ class _HomeState extends State<Home> {
       runGesture('gTriple');
       taps = 0;
     } else if (taps == 2 && opts.n('gTriple', 0) == 0) {
-      // No triple set, so fire the double instantly.
       runGesture('gDouble');
       taps = 0;
     } else if (taps == 2) {
@@ -940,8 +990,6 @@ class _HomeState extends State<Home> {
               final from = down ?? e.position;
               final d = e.position - from;
               if (d.distance > 18) longTimer?.cancel();
-              // Instant: fire mid-swipe, do not wait for finger up.
-              // Drawn letters/shapes still finish on release.
               final drawing = opts.n('gLetter', 0) != 0 ||
                   opts.n('gShape', 0) != 0 ||
                   opts.n('gCircleApp', 0) != 0;
