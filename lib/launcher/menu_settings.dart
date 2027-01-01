@@ -85,7 +85,6 @@ class SettingsSections extends StatelessWidget {
       (Icons.auto_awesome, 'الإبداع', () => showLookStudio(context)),
       (Icons.dashboard, 'الخلاصة', () => push(Scaffold(
           appBar: AppBar(title: const Text('الخلاصة')), body: const InfoPage()))),
-      (Icons.notifications, 'شارات الإشعارات', null),
       (Icons.gesture, 'الإيماءات', () => push(const GestureSettingsPage())),
       (Icons.cloud_upload, 'النسخ والاسترجاع', () => page('النسخ والاسترجاع', [
             (Icons.restart_alt, 'إعادة تعيين الإعدادات', reset),
