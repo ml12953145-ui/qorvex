@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../core.dart';
-import 'config.dart';
 import 'home_options.dart';
 
 // Search settings, Nova style, plus our own radar and magnet.
@@ -348,7 +347,7 @@ class _SearchSettingsPageState extends State<SearchSettingsPage> {
                   (x) => '${x.round()}'),
               slide(Icons.width_normal, const Color(0xFF22C55E), 'عرض الشريط',
                   'قدر ما يملأ الشاشة', 'sbWidth', 1, .6, 1, percent),
-              toggle(Icons.shadow, const Color(0xFF64748B), 'ظل',
+              toggle(Icons.layers, const Color(0xFF64748B), 'ظل',
                   'ظل تحت الشريط', 'sbShadow', true),
               toggle(Icons.crop_square, const Color(0xFF8B2CF5),
                   'إطار بلون التمييز', 'خط حول الشريط', 'sbOutline'),
