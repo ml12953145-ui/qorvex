@@ -35,6 +35,20 @@ BorderRadius _blob(double s, int seed) {
   };
 }
 
+const _gray = ColorFilter.matrix([
+  .2126, .7152, .0722, 0, 0,
+  .2126, .7152, .0722, 0, 0,
+  .2126, .7152, .0722, 0, 0,
+  0, 0, 0, 1, 0,
+]);
+
+const _monoWhite = ColorFilter.matrix([
+  -.2126, -.7152, -.0722, 0, 255,
+  -.2126, -.7152, -.0722, 0, 255,
+  -.2126, -.7152, -.0722, 0, 255,
+  0, 0, 0, 1, 0,
+]);
+
 /// The strong studio look, shared by real icons and studio samples.
 Widget styledIcon(Widget child, double s, int style, int seed) {
   if (style == 0) return SizedBox(width: s, height: s, child: child);
@@ -43,7 +57,6 @@ Widget styledIcon(Widget child, double s, int style, int seed) {
       ClipRRect(borderRadius: radius, child: SizedBox(width: s, height: s, child: child));
 
   if (style == 1) {
-    // iPhone 18 Pro: frosted glass squircle, icon floating inside.
     return Container(
       width: s, height: s,
       decoration: BoxDecoration(
@@ -70,7 +83,6 @@ Widget styledIcon(Widget child, double s, int style, int seed) {
     );
   }
   if (style == 2) {
-    // Android 18: every icon a different organic blob with a colour ring.
     final blob = _blob(s, seed);
     return Container(
       width: s, height: s,
@@ -87,7 +99,6 @@ Widget styledIcon(Widget child, double s, int style, int seed) {
     );
   }
   if (style == 3) {
-    // Full 3D: thick extruded body under the face.
     Widget layer(double dx, double dy, Color c) => Transform.translate(
           offset: Offset(dx, dy),
           child: Container(width: s, height: s,
@@ -107,6 +118,38 @@ Widget styledIcon(Widget child, double s, int style, int seed) {
             colors: [Colors.white.withAlpha(80), Colors.transparent]),
         )),
       ]),
+    );
+  }
+  if (style == 5) {
+    // Black outline: pure black tile, white line icon, thin white frame.
+    return Container(
+      width: s, height: s,
+      decoration: BoxDecoration(
+        borderRadius: r,
+        color: Colors.black,
+        border: Border.all(color: Colors.white.withAlpha(220), width: 1.4),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(s * .16),
+        child: ColorFiltered(colorFilter: _monoWhite, child: child),
+      ),
+    );
+  }
+  if (style == 6) {
+    // Grayscale: no colour at all, soft grey frame.
+    return Container(
+      width: s, height: s,
+      decoration: BoxDecoration(
+        borderRadius: r,
+        color: const Color(0xFF2A2A2E),
+        border: Border.all(color: Colors.white.withAlpha(90), width: 1.2),
+        boxShadow: [BoxShadow(color: Colors.black.withAlpha(130),
+            offset: Offset(0, s * .08), blurRadius: s * .14)],
+      ),
+      child: ClipRRect(
+        borderRadius: r,
+        child: ColorFiltered(colorFilter: _gray, child: child),
+      ),
     );
   }
   // Raised: lifted face on a thick light base, clear even on black.
