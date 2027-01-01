@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -93,6 +94,8 @@ class _HomeState extends State<Home> {
   Offset? down;
   DateTime? downAt;
   bool dragging = false;
+  bool fired = false;
+  Timer? longTimer;
   int taps = 0;
   DateTime? lastTap;
   Offset? lastTapPos;
@@ -106,6 +109,12 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     start();
+  }
+
+  @override
+  void dispose() {
+    longTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> start() async {
@@ -129,7 +138,6 @@ class _HomeState extends State<Home> {
     }
   }
 
-  // Run only what the user chose for this gesture. 0 means nothing.
   void runGesture(String k) {
     final action = opts.n(k, 0);
     if (action == 0) return;
@@ -206,8 +214,11 @@ class _HomeState extends State<Home> {
   }
 
   void handleSwipe(Offset start, Offset d, Size size) {
-    final dist = opts.d('gDistance', 120).clamp(50.0, 260.0);
+    // Fire as soon as the finger crosses a short threshold, mid-swipe.
+    final dist = min(opts.d('gDistance', 120).clamp(50.0, 260.0), 70.0);
     if (d.distance < dist) return;
+    fired = true;
+    longTimer?.cancel();
     final held = downAt != null &&
         DateTime.now().difference(downAt!) >
             const Duration(milliseconds: 800);
@@ -248,7 +259,7 @@ class _HomeState extends State<Home> {
         record('D');
         runGesture('gDown');
       }
-    } else if (d.dx.abs() >= 80) {
+    } else if (d.dx.abs() >= 50) {
       record(d.dx < 0 ? 'L' : 'R');
       if (opts.n('gMirror', 0) != 0 &&
           ((d.dx > 0 && start.dx > size.width / 2) ||
@@ -266,7 +277,7 @@ class _HomeState extends State<Home> {
     final sameSpot = lastTapPos != null && (pos - lastTapPos!).distance < 90;
     taps = (lastTap != null &&
             sameSpot &&
-            now.difference(lastTap!) < const Duration(milliseconds: 450))
+            now.difference(lastTap!) < const Duration(milliseconds: 350))
         ? taps + 1
         : 1;
     lastTap = now;
@@ -286,8 +297,12 @@ class _HomeState extends State<Home> {
     if (taps == 3) {
       runGesture('gTriple');
       taps = 0;
+    } else if (taps == 2 && opts.n('gTriple', 0) == 0) {
+      // No triple set, so fire the double instantly.
+      runGesture('gDouble');
+      taps = 0;
     } else if (taps == 2) {
-      Future.delayed(const Duration(milliseconds: 460), () {
+      Future.delayed(const Duration(milliseconds: 360), () {
         if (taps == 2) runGesture('gDouble');
         if (taps == 2) taps = 0;
       });
@@ -900,16 +915,42 @@ class _HomeState extends State<Home> {
                 down = e.position;
                 downAt = DateTime.now();
                 dragging = false;
+                fired = false;
                 path
                   ..clear()
                   ..add(e.position);
+                longTimer?.cancel();
+                longTimer = Timer(const Duration(milliseconds: 280), () {
+                  if (fired || dragging || pointers.isEmpty) return;
+                  fired = true;
+                  if (opts.n('gLongLevels', 0) != 0) {
+                    runGesture('gLongLevels');
+                  } else if (opts.n('gLongEmpty', 0) == 0) {
+                    homeMenu();
+                  } else {
+                    runGesture('gLongEmpty');
+                  }
+                });
               }
             },
             onPointerMove: (e) {
               pointers[e.pointer] = e.position;
-              if (pointers.length == 1) path.add(e.position);
+              if (pointers.length != 1 || fired || dragging) return;
+              path.add(e.position);
+              final from = down ?? e.position;
+              final d = e.position - from;
+              if (d.distance > 18) longTimer?.cancel();
+              // Instant: fire mid-swipe, do not wait for finger up.
+              // Drawn letters/shapes still finish on release.
+              final drawing = opts.n('gLetter', 0) != 0 ||
+                  opts.n('gShape', 0) != 0 ||
+                  opts.n('gCircleApp', 0) != 0;
+              if (!drawing || d.distance < 160) {
+                handleSwipe(from, d, size);
+              }
             },
             onPointerUp: (e) {
+              longTimer?.cancel();
               final start = pointerStarts.remove(e.pointer) ?? e.position;
               pointers.remove(e.pointer);
               if (pointerStarts.isNotEmpty) {
@@ -922,7 +963,7 @@ class _HomeState extends State<Home> {
                 }
                 return;
               }
-              if (dragging) return;
+              if (dragging || fired) return;
               final from = down ?? start;
               final d = e.position - from;
               if (d.distance < 24) {
@@ -932,49 +973,38 @@ class _HomeState extends State<Home> {
               }
             },
             onPointerCancel: (e) {
+              longTimer?.cancel();
               pointers.remove(e.pointer);
               pointerStarts.remove(e.pointer);
             },
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onLongPress: () {
-                if (opts.n('gLongLevels', 0) != 0) {
-                  runGesture('gLongLevels');
-                } else if (opts.n('gLongEmpty', 0) == 0) {
-                  homeMenu();
-                } else {
-                  runGesture('gLongEmpty');
-                }
-              },
-              child: emptyPage
-                  ? const SizedBox.expand()
-                  : Column(children: [
-                      Expanded(
-                        child: ListView(padding: const EdgeInsets.all(14), children: [
-                          if (top) SearchBox(),
-                          if (first) header(),
-                          GridView.count(
-                            crossAxisCount: opts.columns,
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            childAspectRatio: opts.columns == 4 ? .8 : .68,
-                            children: [
-                              for (final (i, id) in ids.indexed) slot(i, id),
-                              if (first) settingsTile(widget.openSettings, 50),
-                            ],
-                          ),
-                        ]),
-                      ),
-                      if (bottom)
-                        Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
-                      indicator(),
-                      if (launcher.dockOn && !hideDock) dockBar(),
-                      if (!hideSearch && place == 1)
-                        Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
-                      else
-                        const SizedBox(height: 10),
-                    ]),
-            ),
+            child: emptyPage
+                ? const SizedBox.expand()
+                : Column(children: [
+                    Expanded(
+                      child: ListView(padding: const EdgeInsets.all(14), children: [
+                        if (top) SearchBox(),
+                        if (first) header(),
+                        GridView.count(
+                          crossAxisCount: opts.columns,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          childAspectRatio: opts.columns == 4 ? .8 : .68,
+                          children: [
+                            for (final (i, id) in ids.indexed) slot(i, id),
+                            if (first) settingsTile(widget.openSettings, 50),
+                          ],
+                        ),
+                      ]),
+                    ),
+                    if (bottom)
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
+                    indicator(),
+                    if (launcher.dockOn && !hideDock) dockBar(),
+                    if (!hideSearch && place == 1)
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
+                    else
+                      const SizedBox(height: 10),
+                  ]),
           );
         },
       );
