@@ -6,6 +6,7 @@ import '../studios/info.dart';
 import 'config.dart';
 import 'dock_options.dart';
 import 'folder_options.dart';
+import 'gesture_options.dart';
 import 'home_options.dart';
 import 'phone.dart';
 import 'search_options.dart';
@@ -19,12 +20,10 @@ void openSettings(BuildContext context, Store store) => Navigator.push(
     context,
     MaterialPageRoute(
         builder: (_) => Scaffold(
-            // Fixed bar, so the back arrow never scrolls away.
             appBar: AppBar(leading: const BackButton(), title: const Text('إعدادات التطبيق')),
             body: SafeArea(
                 child: ListView(children: [SettingsSections(store: store)])))));
 
-/// The icon that sits among the apps and opens the settings.
 Widget settingsTile(VoidCallback onTap, double size, {bool label = true}) => InkWell(
       onTap: onTap,
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -43,7 +42,6 @@ Widget settingsTile(VoidCallback onTap, double size, {bool label = true}) => Ink
       ]),
     );
 
-/// The settings screen. A null action is not built yet.
 const tints = [
   Colors.blue, Colors.deepOrange, Colors.amber, Colors.purpleAccent, Colors.lightBlue,
   Colors.orange, Colors.teal, Colors.redAccent, Colors.lightGreen, Colors.cyan,
@@ -58,7 +56,6 @@ class SettingsSections extends StatelessWidget {
     void push(Widget page) =>
         Navigator.push(context, MaterialPageRoute(builder: (_) => page));
     void tab(int i) => push(LauncherSettings(store: store, initialTab: i));
-    // Every section opens a page, so every one has a back arrow.
     void page(String title, List<Item> items) => push(Builder(
         builder: (c) => Scaffold(
             appBar: AppBar(leading: const BackButton(), title: Text(title)),
@@ -74,8 +71,6 @@ class SettingsSections extends StatelessWidget {
       await launcher.restore('{"dock":[],"hidden":[],"folders":{}}');
     }
 
-    // Our own order, by how often a person opens each section.
-    // Sections not built yet are null, we build them one by one.
     final sections = <Item>[
       (Icons.phone_android, 'الشاشة الرئيسية', () => push(const HomeSettingsPage())),
       (Icons.apps, 'قائمة التطبيقات', () => tab(0)),
@@ -88,7 +83,7 @@ class SettingsSections extends StatelessWidget {
       (Icons.dashboard, 'الخلاصة', () => push(Scaffold(
           appBar: AppBar(title: const Text('الخلاصة')), body: const InfoPage()))),
       (Icons.notifications, 'شارات الإشعارات', null),
-      (Icons.gesture, 'الإيماءات', null),
+      (Icons.gesture, 'الإيماءات', () => push(const GestureSettingsPage())),
       (Icons.cloud_upload, 'النسخ والاسترجاع', () => page('النسخ والاسترجاع', [
             (Icons.restart_alt, 'إعادة تعيين الإعدادات', reset),
           ])),
@@ -119,7 +114,6 @@ class SettingsSections extends StatelessWidget {
   }
 }
 
-/// Four moving cards that take turns.
 class Banners extends StatefulWidget {
   const Banners({super.key, required this.open});
   final List<VoidCallback> open;
