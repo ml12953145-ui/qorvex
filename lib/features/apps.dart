@@ -190,23 +190,29 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final w = width ?? folderW;
     final h = height ?? folderH;
     final s = min(w, h);
+    final look = opts.n('fLook', 0);
     final shape = opts.n('fShape', 0);
-    final r = switch (shape) {
-      1 => s / 2,
-      2 => s * .32,
-      3 => s * .06,
-      4 => s * .42,
-      5 => s * .22,
-      6 => s * .18,
-      7 => s * .45,
-      8 => s * .14,
-      _ => s * .3,
-    };
-    final bg = opts.b('fMatchWin')
-        ? hueColor(opts.d('fWinHue', 260), opts.d('fWinSat', .3),
-            opts.d('fWinLight', .2))
-        : hueColor(opts.d('fBgHue', 260), opts.d('fBgSat', .35),
-            opts.d('fBgLight', .3));
+    final r = look == 6
+        ? s * .16
+        : switch (shape) {
+            1 => s / 2,
+            2 => s * .32,
+            3 => s * .06,
+            4 => s * .42,
+            5 => s * .22,
+            6 => s * .18,
+            7 => s * .45,
+            8 => s * .14,
+            _ => s * .3,
+          };
+    final bg = look == 6
+        ? Colors.black.withAlpha(115)
+        : (opts.b('fMatchWin')
+                ? hueColor(opts.d('fWinHue', 260), opts.d('fWinSat', .3),
+                    opts.d('fWinLight', .2))
+                : hueColor(opts.d('fBgHue', 260), opts.d('fBgSat', .35),
+                    opts.d('fBgLight', .3)))
+            .withAlpha((255 * (1 - opts.d('fClear', .25))).round());
     final inside = byIds(folders[name]!);
     final locked = (opts.v['fPin:$name'] as String?)?.isNotEmpty ?? false;
     Widget body() {
@@ -215,7 +221,46 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const Icon(Icons.folder));
       }
-      final look = opts.n('fLook', 0);
+      if (look == 6) {
+        final big = (min(w, h) - 30) / 2;
+        Widget tappable(Map a, double s2) => GestureDetector(
+              onTap: () => open(a),
+              child: icon(a, s2),
+            );
+        Widget slot(int i) => i < inside.length
+            ? tappable(inside[i], big)
+            : SizedBox(width: big, height: big);
+        final mini = (big - 6) / 2;
+        return Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              slot(0),
+              slot(1),
+            ]),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              SizedBox(
+                width: big,
+                height: big,
+                child: Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (var i = 3; i < 7; i++)
+                    i < inside.length
+                        ? tappable(inside[i], mini)
+                        : Container(
+                            width: mini,
+                            height: mini,
+                            decoration: BoxDecoration(
+                                color: Colors.white24,
+                                borderRadius: BorderRadius.circular(mini * .3)),
+                          ),
+                ]),
+              ),
+              slot(2),
+            ]),
+          ]),
+        );
+      }
       if (look == 3) {
         return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           for (final a in inside.take(3))
@@ -255,10 +300,10 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           height: h,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: bg.withAlpha((255 * (1 - opts.d('fClear', .25))).round()),
+            color: bg,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(r),
-              topRight: Radius.circular(shape == 7 ? s * .08 : r),
+              topRight: Radius.circular(shape == 7 && look != 6 ? s * .08 : r),
               bottomLeft: Radius.circular(r),
               bottomRight: Radius.circular(r),
             ),
@@ -349,13 +394,26 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final cellW = screenW / columns;
     final rowH = size + 40;
     final hasFolder = folderNames.isNotEmpty;
-    final spanC = (folderW / cellW).ceil().clamp(1, columns);
-    final spanR = (folderH / rowH).ceil().clamp(1, 3);
-    final baseRow = ((opts.d('fY', -1).clamp(-1.0, 1.0) + 1) / 2 * 6).round();
-    final folderRow = max(0, baseRow + opts.n('fRows', 0));
-    final maxCol = columns - spanC;
-    final folderCol =
-        ((opts.d('fX', 0).clamp(-1.0, 1.0) + 1) / 2 * maxCol).round();
+    // Full control: size in cells/rows, place in row/column numbers.
+    final spanC = opts.n('fSpanC', 0) > 0
+        ? opts.n('fSpanC', 1).clamp(1, columns)
+        : (folderW / cellW).ceil().clamp(1, columns);
+    final spanR = opts.n('fSpanR', 0) > 0
+        ? opts.n('fSpanR', 1).clamp(1, 4)
+        : (folderH / rowH).ceil().clamp(1, 3);
+    final folderRow = opts.n('fRow', -1) >= 0
+        ? opts.n('fRow', 0).clamp(0, 30)
+        : max(0,
+            ((opts.d('fY', -1).clamp(-1.0, 1.0) + 1) / 2 * 6).round() +
+                opts.n('fRows', 0));
+    final folderCol = opts.n('fCol', -1) >= 0
+        ? opts.n('fCol', 0).clamp(0, columns - spanC)
+        : ((opts.d('fX', 0).clamp(-1.0, 1.0) + 1) /
+                2 *
+                (columns - spanC))
+            .round();
+    final fillW = (spanC * cellW - 14) * opts.d('fFillW', 1).clamp(.6, 1.0);
+    final fillH = (spanR * rowH - 40) * opts.d('fFillH', 1).clamp(.6, 1.0);
 
     bool inFolder(int r, int c) =>
         hasFolder &&
@@ -364,7 +422,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         c >= folderCol &&
         c < folderCol + spanC;
 
-    // Every app gets its own coordinates, skipping the folder rectangle.
     final placed = <Widget>[];
     var r = 0, c = 0;
     for (final it in items) {
@@ -404,9 +461,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 for (final n in folderNames)
-                  folderTile(n,
-                      width: spanC * cellW - 14,
-                      height: spanR * rowH - 40),
+                  folderTile(n, width: fillW, height: fillH),
               ],
             ),
           ),
