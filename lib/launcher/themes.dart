@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/store.dart';
 import 'config.dart';
+import 'look_studio.dart';
 import 'preview.dart';
 import 'wallpaper.dart';
 
-// name, shape, columns, accent, frame width, glow, backdrop, frame colour
 const themes = [
   ('ليل بنفسجي', 2, 4, 0, 0.0, 0.0, 0, 3),
   ('محيط', 1, 4, 1, 0.0, 0.0, 0, 4),
@@ -45,12 +45,11 @@ class Themes extends StatelessWidget {
     }
   }
 
-  // Our own idea: the theme follows the time of day.
   int get byTime => switch (DateTime.now().hour) {
-        >= 5 && < 11 => 1, // morning: ocean
-        >= 11 && < 17 => 8, // midday: simple
-        >= 17 && < 20 => 5, // sunset
-        _ => 0, // night: purple night
+        >= 5 && < 11 => 1,
+        >= 11 && < 17 => 8,
+        >= 17 && < 20 => 5,
+        _ => 0,
       };
 
   Widget card(IconData icon, Color color, String title, String subtitle,
@@ -102,6 +101,9 @@ class Themes extends StatelessWidget {
   Widget build(BuildContext context) => SectionPage(
         title: 'السمات',
         children: [
+          card(Icons.auto_awesome, const Color(0xFF8B2CF5), 'استوديو الشكل',
+              'أيقونات آيفون 18 وأندرويد 18 و3D وبارزة، وخلفيات جديدة',
+              onTap: () => showLookStudio(context)),
           card(Icons.schedule, const Color(0xFF8B2CF5), 'ثيم حسب وقتك',
               'يختار الثيم المناسب لساعتك: ${themes[byTime].$1}',
               onTap: () => apply(context, byTime)),
