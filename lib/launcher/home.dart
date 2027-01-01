@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -176,11 +177,11 @@ class _HomeState extends State<Home> {
 
   List<Map> get dock {
     final own = [for (final id in launcher.shownDock) find(id)].nonNulls;
-    if (own.isNotEmpty) return own.take(4).toList();
+    if (own.isNotEmpty) return own.take(launcher.dockMax).toList();
     return [
-      for (final key in ['dialer', 'messag', 'camera', 'chrome'])
+      for (final key in ['dialer', 'messag', 'camera', 'chrome', 'whatsapp', 'telegram'])
         apps.where((a) => (a['package'] as String).contains(key)).firstOrNull
-    ].nonNulls.toList();
+    ].nonNulls.take(launcher.dockMax).toList();
   }
 
   void set(int slot, String id) => homeData.change(() {
@@ -435,10 +436,11 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget icon(Map a, {bool label = true}) {
-    final size = 50 * opts.d('icon', 1);
+  Widget icon(Map a, {bool label = true, double? size, bool glow = false}) {
+    final s = size ?? 50 * opts.d('icon', 1);
     final raw = opts.v['icon:${a['package']}'] as String?;
     final custom = (raw == null || raw.isEmpty) ? null : raw;
+    final accent = hueColor(opts.d('dkAccentHue', 280), .9, .65);
     return InkWell(
       onTap: () => designChannel.invokeMethod('launch', a['package']),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -446,17 +448,26 @@ class _HomeState extends State<Home> {
           valueListenable: badges,
           builder: (_, set, child) => Badge(
               isLabelVisible: set.contains(a['package']), smallSize: 11, child: child),
-          child: custom == null
-              ? iconView(a['icon'] as Uint8List, size)
-              : ClipRRect(
-                  borderRadius: BorderRadius.circular(size * .28),
-                  child: Image.file(File(custom),
-                      width: size,
-                      height: size,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          iconView(a['icon'] as Uint8List, size)),
-                ),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(s * .3),
+              boxShadow: [
+                if (glow)
+                  BoxShadow(color: accent, blurRadius: 18, spreadRadius: 2),
+              ],
+            ),
+            child: custom == null
+                ? iconView(a['icon'] as Uint8List, s)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(s * .28),
+                    child: Image.file(File(custom),
+                        width: s,
+                        height: s,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            iconView(a['icon'] as Uint8List, s)),
+                  ),
+          ),
         ),
         if (label)
           Text(appName(a),
@@ -568,14 +579,110 @@ class _HomeState extends State<Home> {
 
   bool get emptyHome => opts.b('homeEmpty');
 
-  Widget allApps() => InkWell(
+  Widget allApps(double s) => InkWell(
         onTap: widget.openApps,
         child: Container(
-            width: 58,
-            height: 58,
-            decoration: frost(29),
-            child: const Icon(Icons.apps)),
+            width: s,
+            height: s,
+            decoration: frost(s / 2),
+            child: Icon(Icons.apps, size: s * .5)),
       );
+
+  // The real dock, every dock setting applied here, not only in preview.
+  Widget dockBar() {
+    final items = dock;
+    final count = items.length + 1;
+    final base = (opts.b('dkMatchHome', true) ? 50 * opts.d('icon', 1) : 50.0) *
+        opts.d('dkSize', 1).clamp(.7, 1.3);
+    final bg = hueColor(opts.d('dkHue', 260), opts.d('dkSat', .3),
+            opts.d('dkLight', .18))
+        .withAlpha((255 * (1 - opts.d('dkClear', .35))).round());
+    final accent = hueColor(opts.d('dkAccentHue', 280), .9, .65);
+    final floating = opts.b('dkFloat', true);
+    return LiveFx(builder: (t) {
+      Widget cell(int i, Widget Function(double s) make) {
+        final mid = (count - 1) / 2;
+        final wave = opts.b('dkWave', true);
+        final near = 1 - (i - mid).abs() / count;
+        final lift = wave ? near * 14 * t : 0.0;
+        final s = base *
+            (wave ? 1 + near * .22 * t : 1) *
+            (opts.b('dkBreathe') ? 1 + .04 * sin(t * pi * 2 + i) : 1);
+        return Transform.translate(
+          offset: Offset(0, -lift),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            make(s),
+            if (opts.b('dkMirror'))
+              Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.rotationX(pi),
+                child: Opacity(
+                    opacity: .28,
+                    child: SizedBox(
+                        height: s * .45,
+                        child: OverflowBox(
+                            maxHeight: s,
+                            alignment: Alignment.topCenter,
+                            child: make(s)))),
+              ),
+          ]),
+        );
+      }
+
+      final cells = <Widget>[];
+      var at = 0;
+      for (final (i, a) in items.indexed) {
+        if (i == (items.length / 2).ceil()) {
+          cells.add(cell(at++, (s) => allApps(s)));
+        }
+        cells.add(cell(
+            at++,
+            (s) => Column(mainAxisSize: MainAxisSize.min, children: [
+                  icon(a, label: false, size: s, glow: opts.b('dkIconGlow')),
+                  if (opts.b('dkLabels'))
+                    Text(appName(a),
+                        maxLines: 1,
+                        style: TextStyle(
+                            fontSize: 11 * opts.d('dkLabelSize', 1),
+                            fontWeight: opts.b('dkLabelBold')
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                            shadows: [
+                              if (opts.b('dkLabelShadow', true))
+                                const Shadow(color: Colors.black, blurRadius: 4),
+                            ])),
+                ])));
+      }
+      if (items.length < 2) cells.add(cell(at, (s) => allApps(s)));
+
+      return Container(
+        margin: EdgeInsets.fromLTRB(
+            floating ? 18 : 0, 6, floating ? 18 : 0, floating ? 14 : 0),
+        padding: EdgeInsets.symmetric(
+            horizontal: 10, vertical: opts.d('dkPad', 10).clamp(2.0, 24.0)),
+        decoration: BoxDecoration(
+          color: opts.b('dkBg', true) ? bg : Colors.transparent,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(opts.d('dkRtl', 28).clamp(0.0, 48.0)),
+            topRight: Radius.circular(opts.d('dkRtr', 28).clamp(0.0, 48.0)),
+            bottomLeft: Radius.circular(opts.d('dkRbl', 28).clamp(0.0, 48.0)),
+            bottomRight: Radius.circular(opts.d('dkRbr', 28).clamp(0.0, 48.0)),
+          ),
+          border: opts.b('dkOutline') ? Border.all(color: accent, width: 2) : null,
+          boxShadow: [
+            if (opts.b('dkShadow', true))
+              const BoxShadow(color: Colors.black54, blurRadius: 16, offset: Offset(0, 6)),
+            if (opts.b('dkGlow'))
+              BoxShadow(color: accent, blurRadius: 26, spreadRadius: 2),
+          ],
+        ),
+        child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: cells),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -627,13 +734,7 @@ class _HomeState extends State<Home> {
                       if (bottom)
                         Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
                       indicator(),
-                      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                        for (final (i, a) in dock.indexed) ...[
-                          if (i == 2) allApps(),
-                          icon(a, label: false),
-                        ],
-                        if (dock.length < 3) allApps(),
-                      ]),
+                      if (launcher.dockOn) dockBar(),
                       if (place == 1)
                         Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
                       else
