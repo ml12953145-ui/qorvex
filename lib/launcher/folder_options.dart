@@ -11,11 +11,6 @@ import 'icon.dart';
 const folderLooks = ['شبكة', 'قائمة', 'مروحة', 'خط', 'إعادة اتصال', 'حي'];
 const folderShapes = ['تكيفي', 'دائري', 'مربع دائري', 'مربع', 'زهرة', 'منصة', 'سداسي', 'قطرة', 'مستطيل'];
 const folderAnims = ['بدون', 'تكبير', 'تلاشي', 'انزلاق', 'دوران'];
-const folderPlaces = [
-  'فوق شمال', 'فوق وسط', 'فوق يمين',
-  'وسط شمال', 'الوسط', 'وسط يمين',
-  'تحت شمال', 'تحت وسط', 'تحت يمين',
-];
 
 class FolderSettingsPage extends StatelessWidget {
   const FolderSettingsPage({super.key});
@@ -141,7 +136,6 @@ class FolderSettingsPage extends StatelessWidget {
     );
   }
 
-  // The folder as it will look outside: real width and height.
   Widget closedFolder(double base) {
     final w = base * opts.d('fW', opts.d('fIcon', 1)).clamp(.6, 2.2);
     final h = base * opts.d('fH', opts.d('fIcon', 1)).clamp(.6, 2.2);
@@ -244,18 +238,6 @@ class FolderSettingsPage extends StatelessWidget {
     ]);
   }
 
-  Alignment get placeAlign => switch (opts.n('fPlace', 1)) {
-        0 => Alignment.topLeft,
-        2 => Alignment.topRight,
-        3 => Alignment.centerLeft,
-        4 => Alignment.center,
-        5 => Alignment.centerRight,
-        6 => Alignment.bottomLeft,
-        7 => Alignment.bottomCenter,
-        8 => Alignment.bottomRight,
-        _ => Alignment.topCenter,
-      };
-
   Widget preview() {
     final cols = [3, 3, 4, 5][opts.n('fCols', 0).clamp(0, 3)];
     final win = hueColor(opts.d('fWinHue', 260), opts.d('fWinSat', .3), opts.d('fWinLight', .2));
@@ -281,7 +263,6 @@ class FolderSettingsPage extends StatelessWidget {
               child: LiveWallpaper(
                 child: Column(children: [
                   const SizedBox(height: 34),
-                  // Free place: 3x3 board plus rows from the top or bottom.
                   SizedBox(
                     height: 190,
                     child: Padding(
@@ -289,7 +270,9 @@ class FolderSettingsPage extends StatelessWidget {
                           top: rows > 0 ? rows * 22.0 : 0,
                           bottom: rows < 0 ? -rows * 22.0 : 0),
                       child: Align(
-                        alignment: placeAlign,
+                        alignment: Alignment(
+                            opts.d('fX', 0).clamp(-1.0, 1.0),
+                            opts.d('fY', -1).clamp(-1.0, 1.0)),
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
                           closedFolder(76),
                           const SizedBox(height: 6),
@@ -375,9 +358,19 @@ class FolderSettingsPage extends StatelessWidget {
     );
   }
 
-  // Pick apps by their real icons.
+  Future<void> loadApps() async {
+    if (launcher.apps.isNotEmpty) return;
+    try {
+      final list = await const MethodChannel('qorvex/apps')
+          .invokeListMethod<Map>('list');
+      launcher.apps = list ?? [];
+    } catch (_) {}
+  }
+
   Future<Set<String>?> pickApps(
       BuildContext context, String title, Set<String> start) async {
+    await loadApps();
+    if (!context.mounted) return null;
     final chosen = {...start};
     var q = '';
     return showDialog<Set<String>>(
@@ -399,7 +392,7 @@ class FolderSettingsPage extends StatelessWidget {
                 ),
                 Expanded(
                   child: shown.isEmpty
-                      ? const Center(child: Text('افتح قائمة التطبيقات أولاً عشان تتحمل'))
+                      ? const Center(child: Text('ما لقينا تطبيقات'))
                       : ListView(children: [
                           for (final a in shown)
                             CheckboxListTile(
@@ -492,34 +485,34 @@ class FolderSettingsPage extends StatelessWidget {
         ]));
   }
 
+  // Arrows only: move the folder step by step, free in every direction.
   Widget placeBoard() {
-    final value = opts.n('fPlace', 1);
-    return card(Icons.open_with, const Color(0xFF22C55E), 'مكان المجلد',
-        'حرية كاملة: فوق، وسط، تحت، شمال أو يمين، وبعد كم صف',
+    final x = opts.d('fX', 0).clamp(-1.0, 1.0);
+    final y = opts.d('fY', -1).clamp(-1.0, 1.0);
+    Widget arrow(IconData icon, VoidCallback onTap) => IconButton.filled(
+          icon: Icon(icon, size: 30),
+          onPressed: onTap,
+        );
+    return card(Icons.open_with, const Color(0xFF22C55E), 'تحريك المجلد',
+        'بالأسهم: طلوع ونزول ويمين وشمال، والوسط بيرجعو النص',
         child: Column(children: [
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8, crossAxisSpacing: 8,
-            childAspectRatio: 1.6,
-            children: [
-              for (final (i, l) in folderPlaces.indexed)
-                InkWell(
-                  onTap: () => opts.set('fPlace', i),
-                  child: Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: i == value
-                          ? const Color(0xFF22C55E)
-                          : Colors.white.withAlpha(18),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(l, style: const TextStyle(fontSize: 12)),
-                  ),
-                ),
-            ],
-          ),
+          arrow(Icons.keyboard_arrow_up,
+              () => opts.set('fY', (y - .25).clamp(-1.0, 1.0))),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            arrow(Icons.keyboard_arrow_left,
+                () => opts.set('fX', (x - .25).clamp(-1.0, 1.0))),
+            const SizedBox(width: 16),
+            arrow(Icons.center_focus_strong, () async {
+              await opts.set('fX', 0.0);
+              await opts.set('fY', 0.0);
+            }),
+            const SizedBox(width: 16),
+            arrow(Icons.keyboard_arrow_right,
+                () => opts.set('fX', (x + .25).clamp(-1.0, 1.0))),
+          ]),
+          arrow(Icons.keyboard_arrow_down,
+              () => opts.set('fY', (y + .25).clamp(-1.0, 1.0))),
+          Text('يمين وشمال ${(x * 100).round()}%   فوق وتحت ${(y * 100).round()}%'),
           const SizedBox(height: 8),
           Text(opts.n('fRows', 0) == 0
               ? 'بدون إزاحة صفوف'
