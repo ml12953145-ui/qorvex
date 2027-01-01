@@ -425,7 +425,6 @@ class _HomeState extends State<Home> {
           onLongPress: () => novaMenu(i, a),
           child: Draggable<int>(
             data: i,
-            delay: const Duration(milliseconds: 350),
             onDragStarted: () => dragging = true,
             feedback: Material(type: MaterialType.transparency, child: icon(a, label: false)),
             childWhenDragging: Opacity(opacity: 0.3, child: icon(a)),
