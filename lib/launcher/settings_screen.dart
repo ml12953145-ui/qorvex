@@ -7,7 +7,6 @@ import '../data/store.dart';
 import 'config.dart';
 import 'home_options.dart';
 import 'icon.dart';
-import 'search_options.dart';
 import 'wallpaper.dart';
 
 class LauncherSettings extends StatelessWidget {
@@ -110,7 +109,6 @@ class LauncherSettings extends StatelessWidget {
         ]));
   }
 
-  // Real app if loaded, otherwise a sample so the template is never empty.
   Widget appIcon(int i, double s) {
     if (i < launcher.apps.length) {
       return iconView(launcher.apps[i]['icon'] as Uint8List, s);
@@ -159,32 +157,7 @@ class LauncherSettings extends StatelessWidget {
 
   Widget screen(BuildContext context) {
     final s = launcher.size;
-    final place = opts.n('drawerSearch', 0);
     final tint = hueColor(opts.d('drawerHue', 260), opts.d('drawerSat', .5), opts.d('drawerLight', .12));
-    final sbSurface = hueColor(opts.d('sbHue', 260), opts.d('sbSat', .25), opts.d('sbLight', .18))
-        .withAlpha((255 * (1 - opts.d('sbClear', 0))).round());
-    final sbText = hueColor(opts.d('sbTextHue', 0), opts.d('sbTextSat', 0), opts.d('sbTextLight', 1));
-    final sbAccent = hueColor(opts.d('sbAccentHue', 280), opts.d('sbAccentSat', .9), opts.d('sbAccentLight', .65));
-    final search = Container(
-      height: 46, margin: const EdgeInsets.all(14),
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: sbSurface,
-        borderRadius: BorderRadius.circular(opts.d('sbRadius', 30).clamp(0.0, 40.0)),
-        border: opts.b('sbOutline') ? Border.all(color: sbAccent, width: 2) : null,
-        boxShadow: [
-          if (opts.b('sbShadow', true))
-            const BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 5)),
-        ],
-      ),
-      child: Row(children: [
-        Icon(Icons.search, size: 20, color: sbAccent),
-        const SizedBox(width: 8),
-        Text('ابحث عن تطبيق', style: TextStyle(color: sbText, fontSize: 14)),
-        const Spacer(),
-        Icon(Icons.tune, size: 20, color: sbAccent),
-      ]),
-    );
     return ColoredBox(
       color: tint.withAlpha((255 * opts.d('drawerTint', .35)).round()),
       child: Column(children: [
@@ -201,7 +174,7 @@ class LauncherSettings extends StatelessWidget {
             const CircleAvatar(radius: 9, backgroundColor: Colors.black),
           ]),
         ),
-        if (place == 0) search,
+        const SizedBox(height: 14),
         Expanded(child: LiveFx(builder: (t) {
           final zoom = opts.n('drawerZoom', 0);
           final power = opts.d('drawerZoomPower', .12).clamp(0.0, .35);
@@ -267,7 +240,6 @@ class LauncherSettings extends StatelessWidget {
             ),
           );
         })),
-        if (place == 1) search,
         Container(width: 120, height: 5, margin: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(3))),
       ]),
@@ -322,21 +294,6 @@ class LauncherSettings extends StatelessWidget {
                       palette('لون خلفية القائمة', 'drawerHue', 'drawerSat', 'drawerLight', 260, .5, .12),
                       slide(Icons.opacity, const Color(0xFF38BDF8), 'قوة لون الخلفية', 'قدر ظهور اللون فوق الخلفية',
                           opts.d('drawerTint', .35), 0, 1, (v) => opts.set('drawerTint', v), (x) => '${(x * 100).round()}%'),
-                      section('البحث'),
-                      card(Icons.palette, const Color(0xFF8B2CF5), 'ألوان شريط البحث',
-                          'السطح والنص ولون التمييز، زي نوفا',
-                          trailing: const Icon(Icons.chevron_left),
-                          child: FilledButton.icon(
-                            icon: const Icon(Icons.color_lens),
-                            label: const Text('افتح ألوان البحث'),
-                            onPressed: () => Navigator.push(context,
-                                MaterialPageRoute(builder: (_) => const SearchSettingsPage())),
-                          )),
-                      pick(Icons.search, const Color(0xFF8B2CF5), 'موضع شريط البحث', 'مكان بحث القائمة',
-                          const ['الأعلى', 'الأسفل', 'بدون'], opts.n('drawerSearch', 0),
-                          (i) => opts.set('drawerSearch', i)),
-                      toggle(Icons.keyboard, const Color(0xFF64748B), 'فتح لوحة المفاتيح تلقائياً', 'عند فتح القائمة',
-                          launcher.keyboard, (v) => launcher.change(() => launcher.keyboard = v)),
                       section('الحركة والتأثيرات'),
                       slide(Icons.wb_incandescent, const Color(0xFFFFC53D), 'توهج الرموز', 'هالة ضوئية حول رموز القائمة',
                           opts.d('drawerGlow', 0), 0, 22, (v) => opts.set('drawerGlow', v), (x) => '${x.round()}dp'),
@@ -379,8 +336,6 @@ class LauncherSettings extends StatelessWidget {
                           opts.b('drawerFoldersFirst', true), (v) => opts.set('drawerFoldersFirst', v)),
                       toggle(Icons.sort_by_alpha, const Color(0xFF22C55E), 'شريط التمرير الأبجدي', 'اقفز لحرف بسرعة من الجنب',
                           opts.b('drawerFastScroll', true), (v) => opts.set('drawerFastScroll', v)),
-                      toggle(Icons.swipe_down, const Color(0xFF38BDF8), 'اسحب لتبحث', 'اسحب لتحت في أول القائمة يفتح البحث',
-                          opts.b('drawerSwipeSearch', true), (v) => opts.set('drawerSwipeSearch', v)),
                     ],
                   ),
                 ),
