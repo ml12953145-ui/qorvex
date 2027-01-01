@@ -107,25 +107,164 @@ class GestureSettingsPage extends StatelessWidget {
         ]),
       );
 
+  // The custom window: every app and every phone thing, user picks freely.
+  Future<void> pickCustom(BuildContext context, String k) async {
+    final phoneThings = <(IconData, String, String)>[
+      (Icons.settings, 'إعدادات الهاتف', 'phone:settings'),
+      (Icons.wifi, 'الواي فاي', 'phone:wifi'),
+      (Icons.bluetooth, 'البلوتوث', 'phone:bluetooth'),
+      (Icons.flashlight_on, 'الكشاف', 'phone:torch'),
+      (Icons.airplanemode_active, 'وضع الطيران', 'phone:airplane'),
+      (Icons.do_not_disturb, 'عدم الإزعاج', 'phone:dnd'),
+      (Icons.brightness_6, 'السطوع', 'phone:brightness'),
+      (Icons.volume_up, 'الصوت', 'phone:volume'),
+      (Icons.battery_full, 'البطارية', 'phone:battery'),
+      (Icons.location_on, 'الموقع', 'phone:location'),
+      (Icons.camera_alt, 'الكاميرا', 'phone:camera'),
+      (Icons.lock, 'قفل الشاشة', 'phone:lock'),
+    ];
+    final chosen = await showModalBottomSheet<(String, String)>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF14141C),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (c) {
+        var query = '';
+        return StatefulBuilder(
+          builder: (c, setSheet) {
+            final apps = launcher.apps
+                .where((a) =>
+                    query.isEmpty ||
+                    (a['name'] as String)
+                        .toLowerCase()
+                        .contains(query.toLowerCase()))
+                .toList();
+            return DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: .85,
+              maxChildSize: .95,
+              builder: (_, scroll) => Column(children: [
+                const SizedBox(height: 12),
+                Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                        color: Colors.white30,
+                        borderRadius: BorderRadius.circular(3))),
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('اختار بحريتك',
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(
+                    onChanged: (v) => setSheet(() => query = v),
+                    decoration: InputDecoration(
+                      hintText: 'ابحث عن تطبيق أو حاجة في الهاتف',
+                      prefixIcon: const Icon(Icons.search),
+                      filled: true,
+                      fillColor: Colors.white.withAlpha(14),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(controller: scroll, children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+                      child: Text('حاجات الهاتف',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0EA5A4))),
+                    ),
+                    for (final (icon, label, id) in phoneThings)
+                      ListTile(
+                        leading: CircleAvatar(
+                            backgroundColor: const Color(0xFF0EA5A4)
+                                .withAlpha(50),
+                            child: Icon(icon, color: const Color(0xFF0EA5A4))),
+                        title: Text(label),
+                        onTap: () => Navigator.pop(c, (id, label)),
+                      ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+                      child: Text('التطبيقات',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFEC4899))),
+                    ),
+                    if (apps.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text('ما في تطبيق بالاسم ده',
+                            textAlign: TextAlign.center),
+                      ),
+                    for (final a in apps)
+                      ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: hueColor(
+                                  (a['name'] as String).hashCode % 360
+                                      .toDouble(),
+                                  .6,
+                                  .45)
+                              .withAlpha(200),
+                          child: Text(
+                              (a['name'] as String).characters.first
+                                  .toUpperCase(),
+                              style: const TextStyle(color: Colors.white)),
+                        ),
+                        title: Text(a['name'] as String),
+                        subtitle: Text(a['package'] as String,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onTap: () => Navigator.pop(
+                            c, (a['package'] as String, a['name'] as String)),
+                      ),
+                    const SizedBox(height: 24),
+                  ]),
+                ),
+              ]),
+            );
+          },
+        );
+      },
+    );
+    if (chosen != null) {
+      await opts.set('$k:app', chosen.$1);
+      await opts.set('$k:appName', chosen.$2);
+    }
+  }
+
   Widget toggle(IconData icon, Color color, String title, String subtitle,
           String k) =>
       card(icon, color, title, subtitle,
           trailing:
               Switch(value: opts.b(k), onChanged: (v) => opts.set(k, v)));
 
-  Widget gesture(IconData icon, Color color, String title, String k,
+  Widget gesture(BuildContext context, IconData icon, Color color,
+      String title, String k,
       [String? hint]) {
     final value = opts.n(k, 0).clamp(0, gestureActions.length - 1);
-    return card(icon, color, title, hint ?? gestureActions[value],
+    final customName = opts.v['$k:appName'] as String? ?? '';
+    final subtitle = hint ??
+        (value == 17 && customName.isNotEmpty
+            ? customName
+            : gestureActions[value]);
+    return card(icon, color, title, subtitle,
         trailing: IconButton(
           icon: const Icon(Icons.play_circle_outline),
           tooltip: 'تجربة في المعاينة',
           onPressed: () => opts.set('gPreview', k),
         ),
-        child: chips(gestureActions, value, (i) {
+        child: chips(gestureActions, value, (i) async {
           opts.set(k, i);
           opts.set('gPreview', k);
           opts.set('gAnimFor', i);
+          if (i == 17) await pickCustom(context, k);
         }));
   }
 
@@ -145,8 +284,7 @@ class GestureSettingsPage extends StatelessWidget {
             value: x, min: min, max: max, onChanged: (v) => opts.set(k, v)));
   }
 
-  // Animation first: pick any specialization, then its movement.
-  Widget animationPicker() {
+  Widget animationPicker(BuildContext context) {
     final target =
         opts.n('gAnimFor', 1).clamp(0, gestureActions.length - 1);
     final anim = opts.n('anim:$target', 0)
@@ -160,7 +298,10 @@ class GestureSettingsPage extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('التخصيص', style: TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        chips(gestureActions, target, (i) => opts.set('gAnimFor', i)),
+        chips(gestureActions, target, (i) async {
+          opts.set('gAnimFor', i);
+          if (i == 17) await pickCustom(context, 'gAnimCustom');
+        }),
         const SizedBox(height: 14),
         const Text('الحركة', style: TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
@@ -236,7 +377,10 @@ class GestureSettingsPage extends StatelessWidget {
     final k = opts.v['gPreview'] as String? ?? 'gUp';
     final actionIndex =
         opts.n(k, 0).clamp(0, gestureActions.length - 1);
-    final action = gestureActions[actionIndex];
+    final customName = opts.v['$k:appName'] as String? ?? '';
+    final action = actionIndex == 17 && customName.isNotEmpty
+        ? customName
+        : gestureActions[actionIndex];
     final target =
         opts.n('gAnimFor', actionIndex).clamp(0, gestureActions.length - 1);
     final anim = opts.n('anim:$target', 0)
@@ -273,7 +417,6 @@ class GestureSettingsPage extends StatelessWidget {
                   ),
                   child: LiveFx(builder: (t) {
                     final move = Curves.easeInOut.transform(t);
-                    // The chosen animation, played on the icons.
                     (double, double, Offset, double) fx(int i) {
                       final wave = sin(t * pi * 2 + i * .7);
                       return switch (anim) {
@@ -414,6 +557,9 @@ class GestureSettingsPage extends StatelessWidget {
           builder: (context, _) {
             final bg = Theme.of(context).scaffoldBackgroundColor;
             final phoneH = MediaQuery.sizeOf(context).height * 0.52;
+            Widget g(IconData icon, Color color, String title, String k,
+                    [String? hint]) =>
+                gesture(context, icon, color, title, k, hint);
             return SafeArea(
               child: Stack(children: [
                 Positioned.fill(
@@ -421,97 +567,97 @@ class GestureSettingsPage extends StatelessWidget {
                     padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
                     children: [
                       section('الأنميشن أولاً'),
-                      animationPicker(),
+                      animationPicker(context),
                       section('زر الشاشة الرئيسية'),
                       toggle(Icons.home, const Color(0xFF22C55E),
                           'فقط على الشاشة الافتراضية',
                           'انقر زر الرئيسية مرة للصفحة الافتراضية، ومرة أخرى لتنفيذ الإجراء',
                           'gHomeOnly'),
-                      gesture(Icons.home, const Color(0xFF22C55E),
+                      g(Icons.home, const Color(0xFF22C55E),
                           'زر الشاشة الرئيسية', 'gHome'),
                       section('الإيماءات'),
-                      gesture(Icons.arrow_upward, const Color(0xFF0EA5A4),
+                      g(Icons.arrow_upward, const Color(0xFF0EA5A4),
                           'مرر للأعلى', 'gUp'),
-                      gesture(Icons.arrow_downward, const Color(0xFF3B82F6),
+                      g(Icons.arrow_downward, const Color(0xFF3B82F6),
                           'مرر للأسفل', 'gDown'),
-                      gesture(Icons.arrow_back, const Color(0xFF64748B),
+                      g(Icons.arrow_back, const Color(0xFF64748B),
                           'مرر يساراً', 'gLeft'),
-                      gesture(Icons.arrow_forward, const Color(0xFF64748B),
+                      g(Icons.arrow_forward, const Color(0xFF64748B),
                           'مرر يميناً', 'gRight'),
-                      gesture(Icons.border_left, const Color(0xFF8B2CF5),
+                      g(Icons.border_left, const Color(0xFF8B2CF5),
                           'التمرير من الحافة اليسرى', 'gEdgeLeft'),
-                      gesture(Icons.border_right, const Color(0xFF8B2CF5),
+                      g(Icons.border_right, const Color(0xFF8B2CF5),
                           'التمرير من الحافة اليمنى', 'gEdgeRight'),
-                      gesture(Icons.touch_app, const Color(0xFFEC4899),
+                      g(Icons.touch_app, const Color(0xFFEC4899),
                           'نقرة مزدوجة', 'gDouble'),
-                      gesture(Icons.swipe_up, const Color(0xFFEC4899),
+                      g(Icons.swipe_up, const Color(0xFFEC4899),
                           'نقرة مزدوجة للسحب لأعلى', 'gDoubleUp'),
-                      gesture(Icons.swipe_down, const Color(0xFFEC4899),
+                      g(Icons.swipe_down, const Color(0xFFEC4899),
                           'نقرة مزدوجة للسحب لأسفل', 'gDoubleDown'),
-                      gesture(Icons.fingerprint, const Color(0xFFF97316),
+                      g(Icons.fingerprint, const Color(0xFFF97316),
                           'مرر للأعلى بإصبعين', 'gTwoUp'),
-                      gesture(Icons.fingerprint, const Color(0xFFF97316),
+                      g(Icons.fingerprint, const Color(0xFFF97316),
                           'مرر للأسفل بإصبعين', 'gTwoDown'),
-                      gesture(Icons.pinch, const Color(0xFF0EA5A4),
+                      g(Icons.pinch, const Color(0xFF0EA5A4),
                           'قرصة للداخل', 'gPinchIn'),
-                      gesture(Icons.open_in_full, const Color(0xFF0EA5A4),
+                      g(Icons.open_in_full, const Color(0xFF0EA5A4),
                           'قرصة للخارج', 'gPinchOut'),
-                      gesture(Icons.rotate_right, const Color(0xFF64748B),
+                      g(Icons.rotate_right, const Color(0xFF64748B),
                           'تدوير بإصبعين', 'gRotate'),
-                      gesture(Icons.autorenew, const Color(0xFF64748B),
+                      g(Icons.autorenew, const Color(0xFF64748B),
                           'استدارة بإصبعين', 'gCircle'),
                       section('أفكارنا المجنونة'),
-                      gesture(Icons.touch_app, const Color(0xFFFFC53D),
+                      g(Icons.touch_app, const Color(0xFFFFC53D),
                           'نقرة ثلاثية', 'gTriple'),
-                      gesture(Icons.north_east, const Color(0xFFFFC53D),
+                      g(Icons.north_east, const Color(0xFFFFC53D),
                           'سحب قطري', 'gDiagonal'),
-                      gesture(Icons.north_west, const Color(0xFFFFC53D),
+                      g(Icons.north_west, const Color(0xFFFFC53D),
                           'سحب من الركن', 'gCorner'),
-                      gesture(Icons.back_hand, const Color(0xFFEF4444),
+                      g(Icons.back_hand, const Color(0xFFEF4444),
                           'ضغط مطول على مكان فاضي', 'gLongEmpty'),
-                      gesture(Icons.draw, const Color(0xFF8B2CF5),
+                      g(Icons.draw, const Color(0xFF8B2CF5),
                           'رسم حرف', 'gLetter',
                           'ارسم C أو W أو أي حرف واربطو بفعل'),
-                      gesture(Icons.lock_outline, const Color(0xFF8B2CF5),
+                      g(Icons.lock_outline, const Color(0xFF8B2CF5),
                           'سلسلة سرية', 'gSecret',
                           'فوق، فوق، نقرتين = فعل مخفي'),
-                      gesture(Icons.swipe_up, const Color(0xFF22C55E),
+                      g(Icons.swipe_up, const Color(0xFF22C55E),
                           'سحب أيقونة لفوق', 'gAppUp',
                           'نفس التطبيق، فعل تاني من أيقونتو'),
-                      gesture(Icons.swipe_down, const Color(0xFF22C55E),
+                      g(Icons.swipe_down, const Color(0xFF22C55E),
                           'سحب أيقونة لتحت', 'gAppDown',
                           'نفس التطبيق، فعل تالت من أيقونتو'),
-                      gesture(Icons.hourglass_empty, const Color(0xFF38BDF8),
+                      g(Icons.hourglass_empty, const Color(0xFF38BDF8),
                           'سحب وانتظار', 'gSwipeHold',
                           'اسحب وقيف، تظهر أفعال وتكمل تختار'),
-                      gesture(Icons.circle_outlined, const Color(0xFFEC4899),
+                      g(Icons.circle_outlined, const Color(0xFFEC4899),
                           'دائرة حول تطبيق', 'gCircleApp',
                           'ارسم دائرة حول أيقونة لتنفيذ فعل عليها'),
-                      gesture(Icons.wb_sunny, const Color(0xFFFFC53D),
+                      g(Icons.wb_sunny, const Color(0xFFFFC53D),
                           'إيماءة النهار', 'gDay',
                           'نفس السحب بالنهار يعمل ده'),
-                      gesture(Icons.nightlight_round, const Color(0xFF64748B),
+                      g(Icons.nightlight_round, const Color(0xFF64748B),
                           'إيماءة الليل', 'gNight',
                           'ونفس السحب بالليل يعمل ده'),
-                      gesture(Icons.swap_vert, const Color(0xFFF97316),
+                      g(Icons.swap_vert, const Color(0xFFF97316),
                           'إصبعين عكس بعض', 'gOpposite',
                           'إصبع لفوق وإصبع لتحت'),
-                      gesture(Icons.layers, const Color(0xFFEF4444),
+                      g(Icons.layers, const Color(0xFFEF4444),
                           'ضغطة طويلة متدرجة', 'gLongLevels',
                           'كل ما طولت الضغطة تفتح طبقة أعمق'),
-                      gesture(Icons.flip, const Color(0xFF0EA5A4),
+                      g(Icons.flip, const Color(0xFF0EA5A4),
                           'إيماءة مرآة', 'gMirror',
                           'حسب جهة بداية السحب يتغير الفعل'),
-                      gesture(Icons.flashlight_on, const Color(0xFFFFC53D),
+                      g(Icons.flashlight_on, const Color(0xFFFFC53D),
                           'نقرة جنب الكاميرا', 'gEdgeTop',
                           'نقرتين فوق جنب الكاميرا'),
-                      gesture(Icons.account_balance_wallet, const Color(0xFF22C55E),
+                      g(Icons.account_balance_wallet, const Color(0xFF22C55E),
                           'نقرة تحت', 'gEdgeBottom',
                           'نقرتين في أسفل الشاشة'),
-                      gesture(Icons.star_outline, const Color(0xFFEC4899),
+                      g(Icons.star_outline, const Color(0xFFEC4899),
                           'رسم شكل', 'gShape',
                           'نجمة أو قلب أو مثلث، كل شكل بفعل'),
-                      gesture(Icons.vibration, const Color(0xFF8B2CF5),
+                      g(Icons.vibration, const Color(0xFF8B2CF5),
                           'هزة خفيفة', 'gShake',
                           'هز التلفون هزة خفيفة في الشاشة'),
                       section('الحساسية وردود الفعل'),
