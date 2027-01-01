@@ -443,50 +443,6 @@ class HomeSettingsPage extends StatelessWidget {
         ]));
   }
 
-  Widget gridPicker() {
-    const combos = [(4, 4), (4, 5), (5, 5), (5, 6), (6, 5), (6, 6)];
-    return card(Icons.grid_view, const Color(0xFF0EA5A4), 'شبكة سطح المكتب',
-        'اختر الشبكة من الرسم، أعمدة × صفوف',
-        child: Wrap(spacing: 10, runSpacing: 10, children: [
-          for (final (cols, rows) in combos)
-            GestureDetector(
-              onTap: () {
-                opts.set('cols', cols);
-                opts.set('rows', rows);
-              },
-              child: Container(
-                width: 92,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: Colors.white.withAlpha(14),
-                  border: Border.all(
-                      color: opts.columns == cols && opts.rows == rows
-                          ? const Color(0xFF0EA5A4)
-                          : Colors.white24,
-                      width: 2),
-                ),
-                child: Column(children: [
-                  for (var r = 0; r < rows; r++)
-                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      for (var c = 0; c < cols; c++)
-                        Container(
-                          width: 9,
-                          height: 9,
-                          margin: const EdgeInsets.all(1.5),
-                          decoration: BoxDecoration(
-                              color: Colors.white70,
-                              borderRadius: BorderRadius.circular(3)),
-                        ),
-                    ]),
-                  const SizedBox(height: 6),
-                  Text('$cols × $rows', style: const TextStyle(fontSize: 13)),
-                ]),
-              ),
-            ),
-        ]));
-  }
-
   String percent(double x) => '${(x * 100).round()}%';
 
   Widget preview(BuildContext context) {
@@ -757,7 +713,6 @@ class HomeSettingsPage extends StatelessWidget {
                           'شاشة الأخبار',
                           'صفحة الأخبار عند التمرير يمين أو شمال', 'newsOn', true),
                       dockSection(),
-                      gridPicker(),
                       pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
                           'عدد الأيقونات في الصف الواحد',
                           const ['4', '5', '6'], opts.columns - 4,
