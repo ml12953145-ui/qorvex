@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core.dart';
 import 'config.dart';
@@ -90,7 +91,16 @@ class _HomeState extends State<Home> {
   List<Map> apps = [];
   SharedPreferences? prefs;
   Offset? down;
+  DateTime? downAt;
   bool dragging = false;
+  int taps = 0;
+  DateTime? lastTap;
+  Offset? lastTapPos;
+  final path = <Offset>[];
+  final sequence = <String>[];
+  DateTime? sequenceAt;
+  final pointers = <int, Offset>{};
+  final pointerStarts = <int, Offset>{};
 
   @override
   void initState() {
@@ -116,6 +126,171 @@ class _HomeState extends State<Home> {
     if (widget.index == 0) {
       await refreshWeather(p);
       await askDefault(p);
+    }
+  }
+
+  // Run only what the user chose for this gesture. 0 means nothing.
+  void runGesture(String k) {
+    final action = opts.n(k, 0);
+    if (action == 0) return;
+    if (opts.b('gVibrate')) HapticFeedback.lightImpact();
+    switch (action) {
+      case 1:
+        widget.openApps();
+      case 2:
+        widget.openApps();
+      case 3:
+        widget.openSettings();
+      case 4:
+        designChannel.invokeMethod('notifications');
+      case 5:
+        designChannel.invokeMethod('lock');
+      case 6:
+        widget.openSettings();
+      case 7:
+        designChannel.invokeMethod('recents');
+      case 8:
+        homeMenu();
+      case 9:
+        opts.set('emptyPage', !opts.b('emptyPage'));
+    }
+  }
+
+  void record(String step) {
+    final now = DateTime.now();
+    if (sequenceAt == null ||
+        now.difference(sequenceAt!) > const Duration(seconds: 4)) {
+      sequence.clear();
+    }
+    sequenceAt = now;
+    sequence.add(step);
+    if (sequence.length > 4) sequence.removeAt(0);
+    if (sequence.join(',') == 'U,U,T,T' && opts.n('gSecret', 0) != 0) {
+      sequence.clear();
+      runGesture('gSecret');
+    }
+  }
+
+  bool drawnGesture() {
+    if (path.length < 12) return false;
+    var minX = path.first.dx, maxX = minX, minY = path.first.dy, maxY = minY;
+    var length = 0.0;
+    for (var i = 0; i < path.length; i++) {
+      minX = min(minX, path[i].dx);
+      maxX = max(maxX, path[i].dx);
+      minY = min(minY, path[i].dy);
+      maxY = max(maxY, path[i].dy);
+      if (i > 0) length += (path[i] - path[i - 1]).distance;
+    }
+    final w = maxX - minX, h = maxY - minY;
+    final straight = (path.last - path.first).distance;
+    if (w < 70 || h < 70 || length < straight * 1.6) return false;
+    final closed = (path.last - path.first).distance < 70;
+    if (closed && opts.n('gCircleApp', 0) != 0) {
+      runGesture('gCircleApp');
+      return true;
+    }
+    if (closed && opts.n('gShape', 0) != 0) {
+      runGesture('gShape');
+      return true;
+    }
+    if (opts.n('gLetter', 0) != 0) {
+      runGesture('gLetter');
+      return true;
+    }
+    if (opts.n('gShape', 0) != 0) {
+      runGesture('gShape');
+      return true;
+    }
+    return false;
+  }
+
+  void handleSwipe(Offset start, Offset d, Size size) {
+    final dist = opts.d('gDistance', 120).clamp(50.0, 260.0);
+    if (d.distance < dist) return;
+    final held = downAt != null &&
+        DateTime.now().difference(downAt!) >
+            const Duration(milliseconds: 800);
+    if (held && opts.n('gSwipeHold', 0) != 0) {
+      runGesture('gSwipeHold');
+      return;
+    }
+    final corner = (start.dx < 60 || start.dx > size.width - 60) &&
+        start.dy > size.height - 120;
+    if (corner && opts.n('gCorner', 0) != 0) {
+      runGesture('gCorner');
+      return;
+    }
+    if (start.dx < 28 && d.dx > dist) {
+      runGesture('gEdgeLeft');
+      return;
+    }
+    if (start.dx > size.width - 28 && d.dx < -dist) {
+      runGesture('gEdgeRight');
+      return;
+    }
+    final diagonal = d.dx.abs() > dist * .6 && d.dy.abs() > dist * .6;
+    if (diagonal && opts.n('gDiagonal', 0) != 0) {
+      runGesture('gDiagonal');
+      return;
+    }
+    if (d.dy.abs() > d.dx.abs()) {
+      if (d.dy < 0) {
+        record('U');
+        final hour = DateTime.now().hour;
+        final timed = (hour >= 6 && hour < 18) ? 'gDay' : 'gNight';
+        if (opts.n(timed, 0) != 0) {
+          runGesture(timed);
+          return;
+        }
+        runGesture('gUp');
+      } else {
+        record('D');
+        runGesture('gDown');
+      }
+    } else if (d.dx.abs() >= 80) {
+      record(d.dx < 0 ? 'L' : 'R');
+      if (opts.n('gMirror', 0) != 0 &&
+          ((d.dx > 0 && start.dx > size.width / 2) ||
+              (d.dx < 0 && start.dx < size.width / 2))) {
+        runGesture('gMirror');
+        return;
+      }
+      runGesture(d.dx < 0 ? 'gLeft' : 'gRight');
+    }
+  }
+
+  void handleTap(Offset pos, Size size) {
+    record('T');
+    final now = DateTime.now();
+    final sameSpot = lastTapPos != null && (pos - lastTapPos!).distance < 90;
+    taps = (lastTap != null &&
+            sameSpot &&
+            now.difference(lastTap!) < const Duration(milliseconds: 450))
+        ? taps + 1
+        : 1;
+    lastTap = now;
+    lastTapPos = pos;
+    if (taps == 2 && pos.dy < 110 && opts.n('gEdgeTop', 0) != 0) {
+      runGesture('gEdgeTop');
+      taps = 0;
+      return;
+    }
+    if (taps == 2 &&
+        pos.dy > size.height - 110 &&
+        opts.n('gEdgeBottom', 0) != 0) {
+      runGesture('gEdgeBottom');
+      taps = 0;
+      return;
+    }
+    if (taps == 3) {
+      runGesture('gTriple');
+      taps = 0;
+    } else if (taps == 2) {
+      Future.delayed(const Duration(milliseconds: 460), () {
+        if (taps == 2) runGesture('gDouble');
+        if (taps == 2) taps = 0;
+      });
     }
   }
 
@@ -174,7 +349,6 @@ class _HomeState extends State<Home> {
     );
   }
 
-  // Search our list and the drawer's list, so the dock fills at once.
   Map? find(String id) =>
       apps.where((a) => a['package'] == id).firstOrNull ??
       launcher.apps.where((a) => a['package'] == id).firstOrNull;
@@ -431,6 +605,13 @@ class _HomeState extends State<Home> {
         }
         return GestureDetector(
           onLongPress: () => novaMenu(i, a),
+          onVerticalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v < -250 && opts.n('gAppUp', 0) != 0) runGesture('gAppUp');
+            if (v > 250 && opts.n('gAppDown', 0) != 0) {
+              runGesture('gAppDown');
+            }
+          },
           child: Draggable<int>(
             data: i,
             onDragStarted: () => dragging = true,
@@ -584,7 +765,9 @@ class _HomeState extends State<Home> {
     ]);
   }
 
-  bool get emptyHome => opts.b('homeEmpty');
+  bool get emptyPage => opts.b('emptyPage') || opts.b('homeEmpty');
+  bool get hideSearch => emptyPage || opts.b('hideSearch');
+  bool get hideDock => emptyPage || opts.b('hideDock');
 
   Widget allApps(double s) => InkWell(
         onTap: widget.openApps,
@@ -595,7 +778,6 @@ class _HomeState extends State<Home> {
             child: Icon(Icons.apps, size: s * .5)),
       );
 
-  // The real dock, every dock setting applied here, not only in preview.
   Widget dockBar() {
     final items = dock;
     final count = items.length + 1;
@@ -707,28 +889,65 @@ class _HomeState extends State<Home> {
           final ids = homeData.page(widget.index);
           final place = opts.n('search', 2);
           final first = widget.index == 0;
-          final top = place == 4 || (place == 2 && first);
-          final bottom = place == 5 || (place == 3 && first);
-          final hidden = emptyHome;
+          final top = !hideSearch && (place == 4 || (place == 2 && first));
+          final bottom = !hideSearch && (place == 5 || (place == 3 && first));
+          final size = MediaQuery.sizeOf(context);
           return Listener(
             onPointerDown: (e) {
-              down = e.position;
-              dragging = false;
+              pointers[e.pointer] = e.position;
+              pointerStarts[e.pointer] = e.position;
+              if (pointers.length == 1) {
+                down = e.position;
+                downAt = DateTime.now();
+                dragging = false;
+                path
+                  ..clear()
+                  ..add(e.position);
+              }
+            },
+            onPointerMove: (e) {
+              pointers[e.pointer] = e.position;
+              if (pointers.length == 1) path.add(e.position);
             },
             onPointerUp: (e) {
-              final d = e.position - (down ?? e.position);
-              if (dragging || d.dx.abs() >= 80) return;
-              if (d.dy < -140) widget.openApps();
+              final start = pointerStarts.remove(e.pointer) ?? e.position;
+              pointers.remove(e.pointer);
+              if (pointerStarts.isNotEmpty) {
+                final otherStart = pointerStarts.values.first;
+                final otherNow = pointers.values.firstOrNull ?? otherStart;
+                final a = e.position - start;
+                final b = otherNow - otherStart;
+                if (a.dy * b.dy < -2500 && opts.n('gOpposite', 0) != 0) {
+                  runGesture('gOpposite');
+                }
+                return;
+              }
+              if (dragging) return;
+              final from = down ?? start;
+              final d = e.position - from;
+              if (d.distance < 24) {
+                handleTap(e.position, size);
+              } else if (!drawnGesture()) {
+                handleSwipe(from, d, size);
+              }
+            },
+            onPointerCancel: (e) {
+              pointers.remove(e.pointer);
+              pointerStarts.remove(e.pointer);
             },
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onLongPress: homeMenu,
-              child: hidden
-                  ? Column(children: [
-                      const Spacer(),
-                      indicator(),
-                      const SizedBox(height: 18),
-                    ])
+              onLongPress: () {
+                if (opts.n('gLongLevels', 0) != 0) {
+                  runGesture('gLongLevels');
+                } else if (opts.n('gLongEmpty', 0) == 0) {
+                  homeMenu();
+                } else {
+                  runGesture('gLongEmpty');
+                }
+              },
+              child: emptyPage
+                  ? const SizedBox.expand()
                   : Column(children: [
                       Expanded(
                         child: ListView(padding: const EdgeInsets.all(14), children: [
@@ -749,8 +968,8 @@ class _HomeState extends State<Home> {
                       if (bottom)
                         Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
                       indicator(),
-                      if (launcher.dockOn) dockBar(),
-                      if (place == 1)
+                      if (launcher.dockOn && !hideDock) dockBar(),
+                      if (!hideSearch && place == 1)
                         Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
                       else
                         const SizedBox(height: 10),
