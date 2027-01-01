@@ -225,13 +225,65 @@ class FolderSettingsPage extends StatelessWidget {
     ]);
   }
 
+  // The whole drawer in the template, so the folder slot is clear.
   Widget preview() {
-    final cols = [3, 3, 4, 5][opts.n('fCols', 0).clamp(0, 3)];
-    final win = hueColor(opts.d('fWinHue', 260), opts.d('fWinSat', .3), opts.d('fWinLight', .2));
     final text = hueColor(opts.d('fTextHue', 0), opts.d('fTextSat', 0), opts.d('fTextLight', 1));
     final accent = hueColor(opts.d('fAccentHue', 280), .9, .65);
-    final explode = opts.b('fExplode');
-    final rows = opts.n('fRows', 0);
+    final cols = launcher.columns.clamp(3, 6);
+    const cellW = 386 / 4;
+    final span = (52 * opts.d('fW', 1).clamp(.6, 2.2) / (386 / cols)).ceil().clamp(1, cols);
+    final baseRow = ((opts.d('fY', -1).clamp(-1.0, 1.0) + 1) / 2 * 6).round();
+    final folderRow = (baseRow + opts.n('fRows', 0)).clamp(0, 6);
+    final maxCol = cols - span;
+    final folderCol = ((opts.d('fX', 0).clamp(-1.0, 1.0) + 1) / 2 * maxCol).round();
+
+    Widget appCell(int i) {
+      final (icon, color, name) = sampleApps[i % sampleApps.length];
+      return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Container(
+          width: 52, height: 52,
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
+          child: Icon(icon, size: 28, color: Colors.white),
+        ),
+        const SizedBox(height: 4),
+        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: text)),
+      ]);
+    }
+
+    var next = 0;
+    final rows = <Widget>[];
+    for (var r = 0; r < 7; r++) {
+      final cells = <Widget>[];
+      var col = 0;
+      while (col < cols) {
+        if (r == folderRow && col == folderCol) {
+          cells.add(Expanded(
+            flex: span,
+            child: Container(
+              margin: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                border: Border.all(color: accent, width: 2),
+                borderRadius: BorderRadius.circular(18),
+                color: accent.withAlpha(35),
+              ),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                closedFolder(52),
+                const SizedBox(height: 4),
+                if (opts.b('fLabel', true))
+                  Text('أدواتي', style: TextStyle(fontSize: 11, color: text)),
+              ]),
+            ),
+          ));
+          col += span;
+        } else {
+          cells.add(Expanded(child: appCell(next++)));
+          col++;
+        }
+      }
+      rows.add(SizedBox(height: 84, child: Row(children: cells)));
+    }
+
     return FittedBox(
       child: SizedBox(
         width: 386, height: 700,
@@ -249,93 +301,22 @@ class FolderSettingsPage extends StatelessWidget {
               borderRadius: BorderRadius.circular(44),
               child: LiveWallpaper(
                 child: Column(children: [
-                  const SizedBox(height: 34),
-                  SizedBox(
-                    height: 190,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                          top: rows > 0 ? rows * 22.0 : 0,
-                          bottom: rows < 0 ? -rows * 22.0 : 0),
-                      child: Align(
-                        alignment: Alignment(
-                            opts.d('fX', 0).clamp(-1.0, 1.0),
-                            opts.d('fY', -1).clamp(-1.0, 1.0)),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          closedFolder(76),
-                          const SizedBox(height: 6),
-                          if (opts.b('fLabel', true))
-                            Text('أدواتي',
-                                style: TextStyle(
-                                    fontSize: 14 * opts.d('fLabelSize', 1).clamp(.6, 1.4),
-                                    fontWeight: opts.b('fLabelCond') ? FontWeight.w300 : FontWeight.normal,
-                                    letterSpacing: opts.b('fLabelCond') ? -0.5 : 0,
-                                    color: text,
-                                    shadows: [
-                                      if (opts.b('fLabelShadow', true))
-                                        const Shadow(color: Colors.black, blurRadius: 4)
-                                    ])),
-                        ]),
-                      ),
-                    ),
-                  ),
-                  if (opts.b('fSwipe', true))
-                    Icon(Icons.keyboard_arrow_up, size: 18, color: accent),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 30),
                   Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 18),
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: win.withAlpha((255 * (1 - opts.d('fWinClear', .1))).round()),
-                      borderRadius: BorderRadius.circular(opts.d('fRadius', 24)),
-                      border: Border.all(color: accent.withAlpha(90)),
-                      boxShadow: [
-                        if (opts.b('fWinShadow', true))
-                          const BoxShadow(color: Colors.black54, blurRadius: 20, offset: Offset(0, 10)),
-                      ],
+                      color: Colors.white.withAlpha(35),
+                      borderRadius: BorderRadius.circular(30),
                     ),
-                    child: Column(children: [
-                      if (opts.b('fShowName', true))
-                        Row(children: [
-                          Text('أدواتي',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: text)),
-                          const Spacer(),
-                          if (opts.b('fLock')) Icon(Icons.lock, size: 16, color: accent),
-                          const SizedBox(width: 6),
-                          Icon(Icons.more_vert, size: 18, color: text),
-                        ]),
-                      const SizedBox(height: 10),
-                      GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisExtent: explode ? 96 : 84,
-                          mainAxisSpacing: explode ? 14 : 4,
-                          crossAxisSpacing: explode ? 14 : 4,
-                        ),
-                        itemCount: cols * 3,
-                        itemBuilder: (_, i) {
-                          final (icon, color, name) = sampleApps[i % sampleApps.length];
-                          return Column(children: [
-                            Container(
-                              width: 52, height: 52,
-                              decoration: BoxDecoration(
-                                  color: color, borderRadius: BorderRadius.circular(16)),
-                              child: Icon(icon, size: 28, color: Colors.white),
-                            ),
-                            const SizedBox(height: 4),
-                            if (opts.b('fLabel', true))
-                              Text(name,
-                                  maxLines: opts.b('fOneLine', true) ? 1 : 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 11 * opts.d('fLabelSize', 1).clamp(.6, 1.4),
-                                      color: text)),
-                          ]);
-                        },
-                      ),
+                    child: Row(children: [
+                      Icon(Icons.search, size: 18, color: text),
+                      const SizedBox(width: 8),
+                      Text('ابحث عن تطبيق', style: TextStyle(fontSize: 13, color: text)),
                     ]),
                   ),
+                  const SizedBox(height: 10),
+                  ...rows,
                 ]),
               ),
             ),
@@ -480,7 +461,7 @@ class FolderSettingsPage extends StatelessWidget {
           onPressed: onTap,
         );
     return card(Icons.open_with, const Color(0xFF22C55E), 'تحريك المجلد',
-        'بالأسهم: طلوع ونزول ويمين وشمال، والوسط بيرجعو النص',
+        'بالأسهم: طلوع ونزول ويمين وشمال، وشوف خانتو في القالب',
         child: Column(children: [
           arrow(Icons.keyboard_arrow_up,
               () => opts.set('fY', (y - .25).clamp(-1.0, 1.0))),
@@ -552,7 +533,6 @@ class FolderSettingsPage extends StatelessWidget {
         ]));
   }
 
-  // All the living covers, every option available.
   List<Widget> coverCards(BuildContext context) => [
         pick(Icons.auto_awesome, const Color(0xFFEC4899), 'غلاف المجلد الحي',
             'ساعة، سحب، طقس، تاريخ، وكل الخيارات',
@@ -631,7 +611,6 @@ class FolderSettingsPage extends StatelessWidget {
         body: ListenableBuilder(
           listenable: Listenable.merge([opts, launcher]),
           builder: (context, _) {
-            // Keep the weather number in sync with its slider.
             final temp = opts.d('fTempD', 32).round();
             if (opts.n('fTemp', 32) != temp) {
               Future.microtask(() => opts.set('fTemp', temp));
