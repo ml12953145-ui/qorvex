@@ -19,18 +19,36 @@ class _ShellState extends State<Shell> {
   PageController? pages;
   String shape = '';
 
+  void openApps(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (c) => Scaffold(
+          body: Wallpaper(
+            fallback: const [Color(0xFF26262C), Color(0xFF050506)],
+            child: SafeArea(
+              child: Apps(
+                store: widget.store,
+                onClose: () => Navigator.pop(c),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget pager(int homes) {
-    final count = homes + 2;
-    final loop = opts.b('loop');
-    if (shape != '$loop$count') {
-      shape = '$loop$count';
+    final empty = opts.b('homeEmpty');
+    final news = opts.b('newsOn', true);
+    final homeCount = empty ? 1 : homes;
+    final count = homeCount + (news ? 1 : 0);
+    final loop = opts.b('loop') && !empty;
+    if (shape != '$loop$count$empty$news') {
+      shape = '$loop$count$empty$news';
       pages = PageController(initialPage: loop ? count * 500 : 0);
     }
     final controller = pages!;
-    void go(int i) {
-      final now = controller.page?.round() ?? 0;
-      controller.jumpToPage(now - now % count + i);
-    }
 
     return PageView.builder(
       key: ValueKey(shape),
@@ -38,14 +56,12 @@ class _ShellState extends State<Shell> {
       itemCount: loop ? null : count,
       itemBuilder: (context, index) {
         final i = index % count;
-        final child = i < homes
+        final child = i < homeCount
             ? Home(
                 index: i,
-                openApps: () => go(homes),
+                openApps: () => openApps(context),
                 openSettings: () => openSettings(context, widget.store))
-            : i == homes
-                ? Apps(store: widget.store, onClose: () => go(0))
-                : const InfoPage();
+            : const InfoPage();
         return AnimatedBuilder(
           animation: controller,
           child: child,
