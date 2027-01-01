@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../core.dart';
+import 'config.dart';
 import 'home_options.dart';
 
-// Search settings, Nova style, plus our own radar and magnet.
+// All search settings live here, Nova style, plus our radar and magnet.
 class SearchSettingsPage extends StatefulWidget {
   const SearchSettingsPage({super.key});
   @override
@@ -302,12 +303,27 @@ class _SearchSettingsPageState extends State<SearchSettingsPage> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('البحث')),
         body: ListenableBuilder(
-          listenable: opts,
+          listenable: Listenable.merge([opts, launcher]),
           builder: (context, _) => ListView(
             padding: const EdgeInsets.all(12),
             children: [
               preview(),
               const SizedBox(height: 12),
+              section('مكان الشريط وسلوكه'),
+              card(Icons.search, const Color(0xFF8B2CF5), 'موضع شريط البحث',
+                  'مكان بحث القائمة',
+                  child: chips(const ['الأعلى', 'الأسفل', 'بدون'],
+                      opts.n('drawerSearch', 0),
+                      (i) => opts.set('drawerSearch', i))),
+              card(Icons.keyboard, const Color(0xFF64748B),
+                  'فتح لوحة المفاتيح تلقائياً', 'عند فتح القائمة',
+                  trailing: Switch(
+                      value: launcher.keyboard,
+                      onChanged: (v) =>
+                          launcher.change(() => launcher.keyboard = v))),
+              toggle(Icons.swipe_down, const Color(0xFF38BDF8), 'اسحب لتبحث',
+                  'اسحب لتحت في أول القائمة يفتح البحث', 'drawerSwipeSearch',
+                  true),
               section('ألوان الشريط'),
               Row(children: [
                 for (final (i, p) in parts.indexed)
