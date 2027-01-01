@@ -9,6 +9,7 @@ import 'folder_options.dart';
 import 'gesture_options.dart';
 import 'home_options.dart';
 import 'icon.dart';
+import 'look_studio.dart';
 import 'phone.dart';
 import 'search_options.dart';
 import 'settings_screen.dart';
@@ -81,7 +82,7 @@ class SettingsSections extends StatelessWidget {
       (Icons.palette, 'الشكل والمظهر', () => push(const AppearanceSettingsPage())),
       (Icons.format_paint, 'السمات', () => push(Themes(store: store))),
       (Icons.wallpaper, 'الخلفية', () => push(const WallpaperSettingsPage())),
-      (Icons.auto_awesome, 'الإبداع', null),
+      (Icons.auto_awesome, 'الإبداع', () => showLookStudio(context)),
       (Icons.dashboard, 'الخلاصة', () => push(Scaffold(
           appBar: AppBar(title: const Text('الخلاصة')), body: const InfoPage()))),
       (Icons.notifications, 'شارات الإشعارات', null),
