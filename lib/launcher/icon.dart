@@ -222,3 +222,157 @@ Widget iconView(Uint8List bytes, double s) {
     ),
   );
 }
+
+const iconStyles = ['الأصلي', 'زجاجي', 'عضوي ملون', 'طبقات', 'بارز', 'أسود بخط أبيض', 'رمادي'];
+const iconShapes = ['الأصلي', 'دائري', 'مستدير', 'مربع', 'مقطوع الزوايا', 'ناعم جداً', 'مخصص'];
+const fontNames = ['الافتراضي', 'عريض', 'خفيف'];
+
+class AppearanceSettingsPage extends StatelessWidget {
+  const AppearanceSettingsPage({super.key});
+
+  static const samples = [
+    (Icons.call, Color(0xFF22C55E), 'الهاتف'),
+    (Icons.camera_alt, Color(0xFF64748B), 'الكاميرا'),
+    (Icons.chat, Color(0xFF25D366), 'الرسائل'),
+    (Icons.language, Color(0xFF3B82F6), 'المتصفح'),
+    (Icons.music_note, Color(0xFFEF4444), 'الموسيقى'),
+    (Icons.photo, Color(0xFFF59E0B), 'الصور'),
+    (Icons.map, Color(0xFF10B981), 'الخرائط'),
+    (Icons.settings, Color(0xFF6B7280), 'الإعدادات'),
+  ];
+
+  Widget title(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+        child: Text(text,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+      );
+
+  Widget chips(List<String> labels, int value, void Function(int) set) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final (i, label) in labels.indexed)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ChoiceChip(
+                  label: Text(label),
+                  selected: i == value,
+                  onSelected: (_) => set(i)),
+            ),
+        ]),
+      );
+
+  Widget slide(String label, double value, double min, double max,
+          void Function(double) set) =>
+      Row(children: [
+        SizedBox(width: 110, child: Text(label)),
+        Expanded(
+            child: Slider(value: value, min: min, max: max, onChanged: set)),
+      ]);
+
+  Widget colors(int value, void Function(int) set) => Row(children: [
+        for (final (i, color) in backdrops.indexed)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: InkWell(
+              onTap: () => set(i),
+              child: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: i == value ? Colors.white : Colors.white24,
+                      width: i == value ? 3 : 1),
+                ),
+                child: i == 0
+                    ? const Icon(Icons.block, size: 18, color: Colors.white54)
+                    : null,
+              ),
+            ),
+          ),
+      ]);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('الشكل والمظهر')),
+        body: ListenableBuilder(
+          listenable: launcher,
+          builder: (context, _) => SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF14141D),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 18,
+                    runSpacing: 16,
+                    children: [
+                      for (final (i, (icon, color, name)) in samples.indexed)
+                        Column(mainAxisSize: MainAxisSize.min, children: [
+                          styledSample(icon, color, launcher.size,
+                              launcher.iconStyle, i),
+                          if (launcher.labels)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(name,
+                                  style: TextStyle(
+                                      fontSize: launcher.labelSize,
+                                      fontWeight: switch (launcher.font) {
+                                        1 => FontWeight.bold,
+                                        2 => FontWeight.w300,
+                                        _ => FontWeight.normal,
+                                      })),
+                            ),
+                        ]),
+                    ],
+                  ),
+                ),
+                title('نمط الأيقونات'),
+                chips(iconStyles, launcher.iconStyle,
+                    (i) => launcher.change(() => launcher.iconStyle = i)),
+                title('شكل الأيقونات'),
+                chips(iconShapes, launcher.shape,
+                    (i) => launcher.change(() => launcher.shape = i)),
+                if (launcher.shape == 6) ...[
+                  title('الشكل المخصص'),
+                  slide('استدارة الزوايا', launcher.radius, 0, .5,
+                      (v) => launcher.change(() => launcher.radius = v)),
+                  slide('سمك الإطار', launcher.border, 0, 4,
+                      (v) => launcher.change(() => launcher.border = v)),
+                  slide('التوهج', launcher.glow, 0, 14,
+                      (v) => launcher.change(() => launcher.glow = v)),
+                  slide('تصغير الأيقونة', launcher.inset, 0, .2,
+                      (v) => launcher.change(() => launcher.inset = v)),
+                  title('لون الخلفية'),
+                  colors(launcher.backdrop,
+                      (i) => launcher.change(() => launcher.backdrop = i)),
+                  title('لون الإطار والتوهج'),
+                  colors(launcher.borderColor,
+                      (i) => launcher.change(() => launcher.borderColor = i)),
+                ],
+                title('الحجم والخط'),
+                slide('حجم الأيقونة', launcher.size, 36, 56,
+                    (v) => launcher.change(() => launcher.size = v)),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('إظهار الأسماء'),
+                  value: launcher.labels,
+                  onChanged: (v) => launcher.change(() => launcher.labels = v),
+                ),
+                slide('حجم الاسم', launcher.labelSize, 9, 15,
+                    (v) => launcher.change(() => launcher.labelSize = v)),
+                chips(fontNames, launcher.font,
+                    (i) => launcher.change(() => launcher.font = i)),
+              ],
+            ),
+          ),
+        ),
+      );
+}
