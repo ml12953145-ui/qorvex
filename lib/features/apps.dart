@@ -10,6 +10,7 @@ import '../launcher/config.dart';
 import '../launcher/folder_cover.dart';
 import '../launcher/home_options.dart';
 import '../launcher/icon.dart';
+import '../launcher/search_options.dart';
 import '../launcher/settings_screen.dart';
 
 const channel = MethodChannel('qorvex/apps');
@@ -756,6 +757,60 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
+  // The real search bar, coloured from the search settings page.
+  Widget searchBar() {
+    final surface = hueColor(opts.d('sbHue', 260), opts.d('sbSat', .25),
+            opts.d('sbLight', .18))
+        .withAlpha((255 * (1 - opts.d('sbClear', 0))).round());
+    final text = hueColor(opts.d('sbTextHue', 0), opts.d('sbTextSat', 0),
+        opts.d('sbTextLight', 1));
+    final accent = hueColor(opts.d('sbAccentHue', 280),
+        opts.d('sbAccentSat', .9), opts.d('sbAccentLight', .65));
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius:
+              BorderRadius.circular(opts.d('sbRadius', 30).clamp(0.0, 40.0)),
+          border: opts.b('sbOutline')
+              ? Border.all(color: accent, width: 2)
+              : null,
+          boxShadow: [
+            if (opts.b('sbShadow', true))
+              const BoxShadow(
+                  color: Colors.black54, blurRadius: 12, offset: Offset(0, 5)),
+          ],
+        ),
+        child: TextField(
+          focusNode: searchFocus,
+          autofocus: launcher.keyboard,
+          onChanged: (v) => setState(() => query = v),
+          style: TextStyle(color: text, fontSize: 16),
+          cursorColor: accent,
+          decoration: InputDecoration(
+            hintText: 'ابحث عن تطبيق',
+            hintStyle: TextStyle(color: text.withAlpha(170)),
+            prefixIcon: Icon(Icons.search, color: accent),
+            suffixIcon: GestureDetector(
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => LauncherSettings(store: widget.store))),
+              onLongPress: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const SearchSettingsPage())),
+              child: Icon(Icons.tune, color: accent),
+            ),
+            border: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(vertical: 16),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final searching = query.isNotEmpty;
@@ -786,32 +841,12 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final place = opts.n('drawerSearch', 0);
     final tint = hueColor(opts.d('drawerHue', 260), opts.d('drawerSat', .5),
         opts.d('drawerLight', .12));
-    final search = Padding(
-      padding: const EdgeInsets.all(12),
-      child: TextField(
-        focusNode: searchFocus,
-        autofocus: launcher.keyboard,
-        onChanged: (v) => setState(() => query = v),
-        decoration: InputDecoration(
-          hintText: 'ابحث عن تطبيق',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: IconButton(
-              tooltip: 'خيارات اللانشر',
-              icon: const Icon(Icons.tune),
-              onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => LauncherSettings(store: widget.store)))),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)),
-        ),
-      ),
-    );
     final top = topApps;
 
     return ColoredBox(
       color: tint.withAlpha((255 * opts.d('drawerTint', .35)).round()),
       child: Column(children: [
-        if (place == 0) search,
+        if (place == 0) searchBar(),
         if (tabsOn)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -840,7 +875,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           child: entrance(drawer(
               items, activeTab == 0 && !searching ? names : const [])),
         ),
-        if (place == 1) search,
+        if (place == 1) searchBar(),
         if (docked.isNotEmpty)
           Container(
             margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
