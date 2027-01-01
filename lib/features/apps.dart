@@ -31,6 +31,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   String query = '';
   double offset = 0;
   int tab = 0;
+  String? openName;
   String? message = 'جاري تحميل التطبيقات...';
   final searchFocus = FocusNode();
   late final ScrollController scroll;
@@ -390,7 +391,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       );
     }
 
-    // Leave a lane for the fast-scroll letters, nothing covers them.
     final lettersOn = opts.b('drawerFastScroll', true) && query.isEmpty;
     final screenW = MediaQuery.sizeOf(context).width - (lettersOn ? 26 : 0);
     final cellW = screenW / columns;
@@ -462,7 +462,10 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 for (final n in folderNames)
-                  folderTile(n, width: fillW, height: fillH),
+                  Opacity(
+                    opacity: openName == n ? 0 : 1,
+                    child: folderTile(n, width: fillW, height: fillH),
+                  ),
               ],
             ),
           ),
@@ -678,6 +681,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       }
     }
     final anim = opts.n('fAnim', 1);
+    setState(() => openName = name);
     await showGeneralDialog(
       context: context,
       barrierDismissible: true,
@@ -720,6 +724,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         ],
       ),
     );
+    if (mounted) setState(() => openName = null);
   }
 
   Widget entrance(Widget child) {
