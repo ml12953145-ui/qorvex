@@ -308,3 +308,114 @@ class _Stars extends CustomPainter {
   @override
   bool shouldRepaint(_Stars old) => old.t != t;
 }
+
+class WallpaperSettingsPage extends StatelessWidget {
+  const WallpaperSettingsPage({super.key});
+
+  Widget tile(int w, Widget preview) {
+    final selected = launcher.wallpaper == w;
+    return InkWell(
+      onTap: () => launcher.change(() => launcher.wallpaper = w),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+              color: selected ? Colors.white : Colors.white24,
+              width: selected ? 3 : 1),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Stack(fit: StackFit.expand, children: [
+            preview,
+            if (selected)
+              const Align(
+                alignment: Alignment.bottomCenter,
+                child: Icon(Icons.check_circle, color: Colors.white),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget title(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+        child: Text(text,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+      );
+
+  Widget grid(List<Widget> children) => GridView.count(
+        crossAxisCount: 3,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: .55,
+        children: children,
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('الخلفية')),
+        body: ListenableBuilder(
+          listenable: launcher,
+          builder: (context, _) => SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              children: [
+                title('خلفيات مرسومة'),
+                grid([
+                  for (var w = 100; w <= 111; w++) tile(w, wallPreview(w)),
+                ]),
+                title('تدرجات'),
+                grid([
+                  tile(0, const ColoredBox(color: Colors.black)),
+                  for (final (i, colors) in gradients.indexed)
+                    tile(i + 1,
+                        DecoratedBox(decoration: BoxDecoration(gradient: gradientOf(colors)))),
+                ]),
+                title('حركة الخلفية'),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    for (final (i, label) in wallAnims.indexed)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: ChoiceChip(
+                          label: Text(label),
+                          selected: launcher.wallAnim == i,
+                          onSelected: (_) =>
+                              launcher.change(() => launcher.wallAnim = i),
+                        ),
+                      ),
+                  ]),
+                ),
+                title('سرعة الحركة'),
+                Slider(
+                  value: launcher.wallSpeed,
+                  min: .2,
+                  max: 2,
+                  onChanged: (v) => launcher.change(() => launcher.wallSpeed = v),
+                ),
+                title('تعتيم الخلفية'),
+                Slider(
+                  value: launcher.dim,
+                  min: 0,
+                  max: .8,
+                  onChanged: (v) => launcher.change(() => launcher.dim = v),
+                ),
+                if (launcher.wallpaper == -1) ...[
+                  title('تمويه صورتك'),
+                  Slider(
+                    value: launcher.blur,
+                    min: 0,
+                    max: 15,
+                    onChanged: (v) => launcher.change(() => launcher.blur = v),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+}
