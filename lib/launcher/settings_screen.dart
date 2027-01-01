@@ -110,9 +110,22 @@ class LauncherSettings extends StatelessWidget {
         ]));
   }
 
-  Widget appIcon(int i, double s) => i < launcher.apps.length
-      ? iconView(launcher.apps[i]['icon'] as Uint8List, s)
-      : SizedBox(width: s, height: s);
+  // Real app if loaded, otherwise a sample so the template is never empty.
+  Widget appIcon(int i, double s) {
+    if (i < launcher.apps.length) {
+      return iconView(launcher.apps[i]['icon'] as Uint8List, s);
+    }
+    final (icon, color, _) = sampleApps[i % sampleApps.length];
+    return Container(
+      width: s, height: s,
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(s * .3)),
+      child: Icon(icon, size: s * .55, color: Colors.white),
+    );
+  }
+
+  String appName(int i) => i < launcher.apps.length
+      ? launcher.apps[i]['name'] as String
+      : sampleApps[i % sampleApps.length].$3;
 
   Widget preview(BuildContext context, Color accent) {
     Widget button(double top, double height, {required bool left}) => Positioned(
@@ -239,10 +252,10 @@ class LauncherSettings extends StatelessWidget {
                         ),
                         child: appIcon(i, s),
                       ),
-                      if (launcher.labels && i < launcher.apps.length)
+                      if (launcher.labels)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(3, 5, 3, 0),
-                          child: Text(launcher.apps[i]['name'] as String,
+                          child: Text(appName(i),
                               maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: launcher.labelSize,
                                   color: hueColor(opts.d('drawerLabelHue', 0), opts.d('drawerLabelSat', 0), opts.d('drawerLabelLight', 1)))),
