@@ -35,6 +35,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   String? openName;
   String? message = 'جاري تحميل التطبيقات...';
   final searchFocus = FocusNode();
+  final searchText = TextEditingController();
   late final ScrollController scroll;
   int get columns => launcher.columns;
   double get size => launcher.size;
@@ -71,6 +72,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     launcher.removeListener(refresh);
     opts.removeListener(refresh);
     searchFocus.dispose();
+    searchText.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -164,7 +166,15 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         ]),
       );
 
+  void saveHistory(String q) {
+    if (!opts.b('sbHistory', true) || q.trim().isEmpty) return;
+    final old = (opts.v['sbHistoryList'] as List?)?.cast<String>() ?? [];
+    opts.set('sbHistoryList',
+        [q.trim(), ...old.where((x) => x != q.trim())].take(8).toList());
+  }
+
   void open(Map a) {
+    saveHistory(query);
     launcher.record(a['package'] as String);
     channel.invokeMethod('launch', a['package']);
     if (opts.b('drawerAutoClose', true)) {
@@ -362,17 +372,46 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     return byIds(ids).take(columns).toList();
   }
 
-  Widget cellOf(Object it) => switch (it) {
-        Map a => appTile(a),
-        'settings' => settingsTile(
-            () => openSettings(context, widget.store), size,
-            label: labels),
-        String name => folderTile(name),
-        _ => const SizedBox(),
-      };
+  Widget cellOf(Object it, [int i = -1]) {
+    final cell = switch (it) {
+      Map a => appTile(a),
+      'settings' => settingsTile(
+          () => openSettings(context, widget.store), size,
+          label: labels),
+      String name => folderTile(name),
+      _ => const SizedBox(),
+    };
+    if (query.isEmpty || !opts.b('sbMagnet', true) || i < 0) return cell;
+    if (i == 0) {
+      return Transform.scale(
+        scale: 1.18,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                  color: hueColor(opts.d('sbAccentHue', 280), .9, .65),
+                  blurRadius: 28,
+                  spreadRadius: 2),
+            ],
+          ),
+          child: cell,
+        ),
+      );
+    }
+    return Opacity(opacity: i > 3 ? .55 : .85, child: cell);
+  }
 
   Widget drawer(List<Object> items, List<String> folderNames) {
-    if (launcher.horizontal) {
+    if (query.isNotEmpty && opts.b('sbOneRow')) {
+      return ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: items.length,
+        itemBuilder: (_, i) => SizedBox(
+            width: size + 34, height: size + 40, child: cellOf(items[i], i)),
+      );
+    }
+    if (launcher.horizontal && query.isEmpty) {
       final all = [...folderNames, ...items];
       final per = columns * 4;
       final pages = max(1, (all.length / per).ceil());
@@ -426,7 +465,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
 
     final placed = <Widget>[];
     var r = 0, c = 0;
-    for (final it in items) {
+    for (final (i, it) in items.indexed) {
       while (inFolder(r, c)) {
         c++;
         if (c >= columns) {
@@ -439,7 +478,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         top: r * rowH,
         width: cellW,
         height: rowH,
-        child: cellOf(it),
+        child: cellOf(it, i),
       ));
       c++;
       if (c >= columns) {
@@ -757,7 +796,125 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
-  // The real search bar, coloured from the search settings page.
+  bool matches(String name, String q) {
+    final n = name.toLowerCase(), s = q.toLowerCase().trim();
+    if (n.contains(s)) return true;
+    if (!opts.b('sbFuzzy', true)) return false;
+    var i = 0;
+    for (final ch in n.split('')) {
+      if (i < s.length && ch == s[i]) i++;
+    }
+    return i == s.length;
+  }
+
+  String? calcResult() {
+    if (!opts.b('sbCalc', true)) return null;
+    final m = RegExp(r'^\s*(-?\d+(?:\.\d+)?)\s*([+\-*/x×])\s*(-?\d+(?:\.\d+)?)\s*$')
+        .firstMatch(query);
+    if (m == null) return null;
+    final a = double.parse(m[1]!), b = double.parse(m[3]!);
+    final r = switch (m[2]) {
+      '+' => a + b,
+      '-' => a - b,
+      '/' => b == 0 ? double.nan : a / b,
+      _ => a * b,
+    };
+    if (r.isNaN) return 'ما بتتقسم على صفر';
+    return '= ${r == r.roundToDouble() ? r.round() : r.toStringAsFixed(2)}';
+  }
+
+  String? unitResult() {
+    if (!opts.b('sbUnits', true)) return null;
+    final m = RegExp(r'^\s*(-?\d+(?:\.\d+)?)\s*(km|كيلو|kg|متر|m|cm|سم|دولار|\$|c|فهرنهايت|f)\s*$',
+            caseSensitive: false)
+        .firstMatch(query);
+    if (m == null) return null;
+    final v = double.parse(m[1]!);
+    final u = m[2]!.toLowerCase();
+    String f(double x) => x == x.roundToDouble() ? '${x.round()}' : x.toStringAsFixed(2);
+    return switch (u) {
+      'km' || 'كيلو' => '= ${f(v * 1000)} متر',
+      'kg' => '= ${f(v * 1000)} غرام',
+      'متر' || 'm' => '= ${f(v * 100)} سم',
+      'cm' || 'سم' => '= ${f(v / 100)} متر',
+      'دولار' || r'$' => 'حوّلها بسعر اليوم من قوقل تحت',
+      'c' => '= ${f(v * 9 / 5 + 32)} فهرنهايت',
+      _ => '= ${f((v - 32) * 5 / 9)} مئوية',
+    };
+  }
+
+  Widget answerCard(String text, IconData icon) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white12,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(children: [
+          Icon(icon, color: hueColor(opts.d('sbAccentHue', 280), .9, .65)),
+          const SizedBox(width: 10),
+          Text(text, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        ]),
+      );
+
+  Widget providers() {
+    final q = Uri.encodeQueryComponent(query);
+    final list = <(String, String, IconData, String)>[
+      ('sbGoogle', 'قوقل', Icons.search, 'https://www.google.com/search?q=$q'),
+      ('sbYoutube', 'يوتيوب', Icons.play_circle, 'https://www.youtube.com/results?search_query=$q'),
+      ('sbPlay', 'متجر بلاي', Icons.shop, 'https://play.google.com/store/search?q=$q'),
+      ('sbWiki', 'ويكيبيديا', Icons.menu_book, 'https://ar.wikipedia.org/w/index.php?search=$q'),
+      ('sbMaps', 'الخرائط', Icons.map, 'https://www.google.com/maps/search/$q'),
+      ('sbSpotify', 'سبوتيفاي', Icons.music_note, 'https://open.spotify.com/search/$q'),
+    ].where((p) => opts.b(p.$1, p.$1 == 'sbGoogle' || p.$1 == 'sbYoutube' || p.$1 == 'sbPlay')).toList();
+    if (list.isEmpty) return const SizedBox();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Row(children: [
+        const Text('ابحث باستخدام: '),
+        for (final p in list)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: ActionChip(
+              avatar: Icon(p.$3, size: 18),
+              label: Text(p.$2),
+              onPressed: () {
+                saveHistory(query);
+                designChannel.invokeMethod('openUrl', p.$4);
+              },
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Widget historyChips() {
+    if (!opts.b('sbHistory', true) || query.isNotEmpty) return const SizedBox();
+    final old = (opts.v['sbHistoryList'] as List?)?.cast<String>() ?? [];
+    if (old.isEmpty) return const SizedBox();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Row(children: [
+        const Icon(Icons.history, size: 18),
+        const SizedBox(width: 6),
+        for (final h in old)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: ActionChip(
+              label: Text(h),
+              onPressed: () {
+                searchText.text = h;
+                setState(() => query = h);
+              },
+            ),
+          ),
+      ]),
+    );
+  }
+
+  // The real search bar, coloured and shaped from the search settings.
   Widget searchBar() {
     final surface = hueColor(opts.d('sbHue', 260), opts.d('sbSat', .25),
             opts.d('sbLight', .18))
@@ -766,47 +923,103 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         opts.d('sbTextLight', 1));
     final accent = hueColor(opts.d('sbAccentHue', 280),
         opts.d('sbAccentSat', .9), opts.d('sbAccentLight', .65));
+    final radius = opts.d('sbRadius', 30).clamp(0.0, 40.0);
+    final logo = opts.n('sbLogo', 0).clamp(0, 5);
+    const logoIcons = [
+      Icons.search, Icons.g_mobiledata, Icons.star,
+      Icons.bolt, Icons.favorite, Icons.circle_outlined,
+    ];
+    final hint = (opts.v['sbHint'] as String?)?.isNotEmpty == true
+        ? opts.v['sbHint'] as String
+        : 'ابحث عن تطبيق';
     return Padding(
       padding: const EdgeInsets.all(12),
-      child: Container(
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius:
-              BorderRadius.circular(opts.d('sbRadius', 30).clamp(0.0, 40.0)),
-          border: opts.b('sbOutline')
-              ? Border.all(color: accent, width: 2)
-              : null,
-          boxShadow: [
-            if (opts.b('sbShadow', true))
-              const BoxShadow(
-                  color: Colors.black54, blurRadius: 12, offset: Offset(0, 5)),
-          ],
-        ),
-        child: TextField(
-          focusNode: searchFocus,
-          autofocus: launcher.keyboard,
-          onChanged: (v) => setState(() => query = v),
-          style: TextStyle(color: text, fontSize: 16),
-          cursorColor: accent,
-          decoration: InputDecoration(
-            hintText: 'ابحث عن تطبيق',
-            hintStyle: TextStyle(color: text.withAlpha(170)),
-            prefixIcon: Icon(Icons.search, color: accent),
-            suffixIcon: GestureDetector(
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => LauncherSettings(store: widget.store))),
-              onLongPress: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const SearchSettingsPage())),
-              child: Icon(Icons.tune, color: accent),
+      child: FractionallySizedBox(
+        widthFactor: opts.d('sbWidth', 1).clamp(.6, 1.0),
+        child: LiveFx(builder: (t) {
+          final radar = opts.b('sbRadar', true) && query.isNotEmpty;
+          return Stack(clipBehavior: Clip.none, children: [
+            if (radar)
+              for (var i = 0; i < 3; i++)
+                Positioned.fill(
+                  child: Transform.scale(
+                    scale: 1 + ((t + i / 3) % 1) * .12,
+                    child: Opacity(
+                      opacity: (1 - ((t + i / 3) % 1)) * .5,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(radius + 12),
+                          border: Border.all(color: accent, width: 2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            Container(
+              height: opts.d('sbHeight', 56).clamp(42.0, 76.0),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(radius),
+                border: opts.b('sbOutline')
+                    ? Border.all(color: accent, width: 2)
+                    : null,
+                boxShadow: [
+                  if (opts.b('sbShadow', true))
+                    const BoxShadow(
+                        color: Colors.black54,
+                        blurRadius: 12,
+                        offset: Offset(0, 5)),
+                  if (opts.b('sbGlow'))
+                    BoxShadow(color: accent, blurRadius: 22, spreadRadius: 2),
+                ],
+              ),
+              child: TextField(
+                controller: searchText,
+                focusNode: searchFocus,
+                autofocus: launcher.keyboard,
+                onChanged: (v) => setState(() => query = v),
+                onSubmitted: saveHistory,
+                style: TextStyle(color: text, fontSize: 16),
+                cursorColor: accent,
+                decoration: InputDecoration(
+                  hintText: hint,
+                  hintStyle: TextStyle(color: text.withAlpha(170)),
+                  prefixIcon: logo < 5 ? Icon(logoIcons[logo], color: accent) : null,
+                  suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (opts.b('sbWeather'))
+                      Icon(Icons.wb_sunny, color: accent, size: 20),
+                    if (query.isNotEmpty && opts.b('sbClearBtn', true))
+                      IconButton(
+                        icon: Icon(Icons.clear, color: accent),
+                        onPressed: () {
+                          searchText.clear();
+                          setState(() => query = '');
+                        },
+                      ),
+                    if (opts.b('sbVoice', true))
+                      IconButton(
+                        icon: Icon(Icons.mic, color: accent),
+                        onPressed: () => designChannel.invokeMethod('voice'),
+                      ),
+                    GestureDetector(
+                      onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  const SearchSettingsPage())),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Icon(Icons.tune, color: accent),
+                      ),
+                    ),
+                  ]),
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
             ),
-            border: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(vertical: 16),
-          ),
-        ),
+          ]);
+        }),
       ),
     );
   }
@@ -820,19 +1033,35 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final shown = apps.where((a) {
       final id = a['package'] as String;
       if (hidden.contains(id)) return false;
-      if (searching) {
-        return (a['name'] as String).toLowerCase().contains(query.toLowerCase());
-      }
+      if (searching) return matches(a['name'] as String, query);
       return !inFolders.contains(id);
     }).toList();
+    if (searching) {
+      shown.sort((a, b) {
+        int rank(Map x) =>
+            (x['name'] as String).toLowerCase().startsWith(query.toLowerCase())
+                ? 0
+                : 1;
+        return rank(a).compareTo(rank(b));
+      });
+      if (opts.b('sbAutoOpen') && shown.length == 1) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && query.isNotEmpty) open(shown.first);
+        });
+      }
+    }
     if (!searching && (launcher.sortMode > 0 || activeTab == 1)) {
       shown.sort((a, b) => useScore(b).compareTo(useScore(a)));
     }
+    final folderMatches = searching && opts.b('sbFolders', true)
+        ? folders.keys.where((n) => matches(n, query)).toList()
+        : <String>[];
     final names = searching ? <String>[] : folders.keys.toList();
     final List<Object> items = activeTab == 1
         ? [...shown.where((a) => useScore(a) > 0)]
         : [
             if (!searching) 'settings',
+            ...folderMatches,
             ...shown,
           ];
     final docked = launcher.dockOn
@@ -842,11 +1071,16 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final tint = hueColor(opts.d('drawerHue', 260), opts.d('drawerSat', .5),
         opts.d('drawerLight', .12));
     final top = topApps;
+    final calc = searching ? calcResult() : null;
+    final unit = searching ? unitResult() : null;
 
     return ColoredBox(
       color: tint.withAlpha((255 * opts.d('drawerTint', .35)).round()),
       child: Column(children: [
         if (place == 0) searchBar(),
+        if (place == 0) historyChips(),
+        if (searching && calc != null) answerCard(calc, Icons.calculate),
+        if (searching && unit != null) answerCard(unit, Icons.swap_horiz),
         if (tabsOn)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -875,6 +1109,8 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           child: entrance(drawer(
               items, activeTab == 0 && !searching ? names : const [])),
         ),
+        if (searching) providers(),
+        if (place == 1) historyChips(),
         if (place == 1) searchBar(),
         if (docked.isNotEmpty)
           Container(
