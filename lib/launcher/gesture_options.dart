@@ -107,30 +107,68 @@ class GestureSettingsPage extends StatelessWidget {
         ]),
       );
 
-  // The custom window: every app and every phone thing, user picks freely.
+  // Small modern window: phone settings first, app drawer second,
+  // then shortcuts and every app. The user picks freely.
   Future<void> pickCustom(BuildContext context, String k) async {
-    final phoneThings = <(IconData, String, String)>[
-      (Icons.settings, 'إعدادات الهاتف', 'phone:settings'),
-      (Icons.wifi, 'الواي فاي', 'phone:wifi'),
-      (Icons.bluetooth, 'البلوتوث', 'phone:bluetooth'),
-      (Icons.flashlight_on, 'الكشاف', 'phone:torch'),
-      (Icons.airplanemode_active, 'وضع الطيران', 'phone:airplane'),
-      (Icons.do_not_disturb, 'عدم الإزعاج', 'phone:dnd'),
-      (Icons.brightness_6, 'السطوع', 'phone:brightness'),
-      (Icons.volume_up, 'الصوت', 'phone:volume'),
-      (Icons.battery_full, 'البطارية', 'phone:battery'),
-      (Icons.location_on, 'الموقع', 'phone:location'),
-      (Icons.camera_alt, 'الكاميرا', 'phone:camera'),
-      (Icons.lock, 'قفل الشاشة', 'phone:lock'),
+    final shortcuts = <(IconData, String, String, Color)>[
+      (Icons.wifi, 'الواي فاي', 'phone:wifi', const Color(0xFF38BDF8)),
+      (Icons.bluetooth, 'البلوتوث', 'phone:bluetooth', const Color(0xFF3B82F6)),
+      (Icons.flashlight_on, 'الكشاف', 'phone:torch', const Color(0xFFFFC53D)),
+      (Icons.airplanemode_active, 'وضع الطيران', 'phone:airplane', const Color(0xFFF97316)),
+      (Icons.do_not_disturb, 'عدم الإزعاج', 'phone:dnd', const Color(0xFFEF4444)),
+      (Icons.brightness_6, 'السطوع', 'phone:brightness', const Color(0xFFFFC53D)),
+      (Icons.volume_up, 'الصوت', 'phone:volume', const Color(0xFF22C55E)),
+      (Icons.battery_full, 'البطارية', 'phone:battery', const Color(0xFF22C55E)),
+      (Icons.location_on, 'الموقع', 'phone:location', const Color(0xFFEC4899)),
+      (Icons.camera_alt, 'الكاميرا', 'phone:camera', const Color(0xFF8B2CF5)),
+      (Icons.lock, 'قفل الشاشة', 'phone:lock', const Color(0xFF64748B)),
+      (Icons.search, 'البحث', 'phone:search', const Color(0xFF0EA5A4)),
     ];
     final chosen = await showModalBottomSheet<(String, String)>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF14141C),
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      backgroundColor: Colors.transparent,
       builder: (c) {
         var query = '';
+        Widget tile(IconData icon, String label, String id, Color color,
+                {bool big = false}) =>
+            InkWell(
+              borderRadius: BorderRadius.circular(22),
+              onTap: () => Navigator.pop(c, (id, label)),
+              child: Container(
+                padding: EdgeInsets.all(big ? 18 : 12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [
+                    color.withAlpha(big ? 90 : 45),
+                    color.withAlpha(18),
+                  ]),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: color.withAlpha(90)),
+                ),
+                child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: big ? 56 : 44,
+                        height: big ? 56 : 44,
+                        decoration: BoxDecoration(
+                            color: color,
+                            borderRadius:
+                                BorderRadius.circular(big ? 18 : 14)),
+                        child: Icon(icon,
+                            color: Colors.white, size: big ? 30 : 23),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: big ? 15 : 12,
+                              fontWeight: FontWeight.bold)),
+                    ]),
+              ),
+            );
         return StatefulBuilder(
           builder: (c, setSheet) {
             final apps = launcher.apps
@@ -140,11 +178,16 @@ class GestureSettingsPage extends StatelessWidget {
                         .toLowerCase()
                         .contains(query.toLowerCase()))
                 .toList();
-            return DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: .85,
-              maxChildSize: .95,
-              builder: (_, scroll) => Column(children: [
+            return Container(
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(c).height * .82),
+              decoration: BoxDecoration(
+                color: const Color(0xFF14141C).withAlpha(245),
+                borderRadius: BorderRadius.circular(32),
+                border: Border.all(color: Colors.white.withAlpha(22)),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const SizedBox(height: 12),
                 Container(
                     width: 44,
@@ -153,17 +196,17 @@ class GestureSettingsPage extends StatelessWidget {
                         color: Colors.white30,
                         borderRadius: BorderRadius.circular(3))),
                 const Padding(
-                  padding: EdgeInsets.all(16),
+                  padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
                   child: Text('اختار بحريتك',
                       style:
                           TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: TextField(
                     onChanged: (v) => setSheet(() => query = v),
                     decoration: InputDecoration(
-                      hintText: 'ابحث عن تطبيق أو حاجة في الهاتف',
+                      hintText: 'ابحث عن تطبيق أو اختصار',
                       prefixIcon: const Icon(Icons.search),
                       filled: true,
                       fillColor: Colors.white.withAlpha(14),
@@ -173,59 +216,114 @@ class GestureSettingsPage extends StatelessWidget {
                     ),
                   ),
                 ),
-                Expanded(
-                  child: ListView(controller: scroll, children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
-                      child: Text('حاجات الهاتف',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0EA5A4))),
-                    ),
-                    for (final (icon, label, id) in phoneThings)
-                      ListTile(
-                        leading: CircleAvatar(
-                            backgroundColor: const Color(0xFF0EA5A4)
-                                .withAlpha(50),
-                            child: Icon(icon, color: const Color(0xFF0EA5A4))),
-                        title: Text(label),
-                        onTap: () => Navigator.pop(c, (id, label)),
-                      ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
-                      child: Text('التطبيقات',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFEC4899))),
-                    ),
-                    if (apps.isEmpty)
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      // First phone settings, second app drawer.
+                      Row(children: [
+                        Expanded(
+                            child: tile(Icons.settings, 'إعدادات الهاتف',
+                                'phone:settings', const Color(0xFF0EA5A4),
+                                big: true)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: tile(Icons.apps, 'درج التطبيقات',
+                                'phone:drawer', const Color(0xFF8B2CF5),
+                                big: true)),
+                      ]),
                       const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('ما في تطبيق بالاسم ده',
-                            textAlign: TextAlign.center),
+                        padding: EdgeInsets.fromLTRB(2, 20, 2, 10),
+                        child: Text('اختصارات الهاتف',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0EA5A4))),
                       ),
-                    for (final a in apps)
-                      ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: hueColor(
-                                  (a['name'] as String).hashCode % 360
-                                      .toDouble(),
-                                  .6,
-                                  .45)
-                              .withAlpha(200),
-                          child: Text(
-                              (a['name'] as String).characters.first
-                                  .toUpperCase(),
-                              style: const TextStyle(color: Colors.white)),
+                      GridView.count(
+                        crossAxisCount: 4,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: .82,
+                        children: [
+                          for (final (icon, label, id, color) in shortcuts)
+                            tile(icon, label, id, color),
+                        ],
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(2, 20, 2, 10),
+                        child: Text('التطبيقات',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFEC4899))),
+                      ),
+                      if (apps.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('ما في تطبيق بالاسم ده',
+                              textAlign: TextAlign.center),
                         ),
-                        title: Text(a['name'] as String),
-                        subtitle: Text(a['package'] as String,
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
-                        onTap: () => Navigator.pop(
-                            c, (a['package'] as String, a['name'] as String)),
+                      GridView.count(
+                        crossAxisCount: 4,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: .82,
+                        children: [
+                          for (final a in apps)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(22),
+                              onTap: () => Navigator.pop(c, (
+                                a['package'] as String,
+                                a['name'] as String
+                              )),
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withAlpha(10),
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                      color: Colors.white.withAlpha(16)),
+                                ),
+                                child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 22,
+                                        backgroundColor: hueColor(
+                                                (a['name'] as String)
+                                                        .hashCode %
+                                                    360
+                                                        .toDouble(),
+                                                .6,
+                                                .45)
+                                            .withAlpha(210),
+                                        child: Text(
+                                            (a['name'] as String)
+                                                .characters
+                                                .first
+                                                .toUpperCase(),
+                                            style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold)),
+                                      ),
+                                      const SizedBox(height: 7),
+                                      Text(a['name'] as String,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style:
+                                              const TextStyle(fontSize: 11)),
+                                    ]),
+                              ),
+                            ),
+                        ],
                       ),
-                    const SizedBox(height: 24),
-                  ]),
+                    ],
+                  ),
                 ),
               ]),
             );
