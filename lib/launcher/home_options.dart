@@ -363,6 +363,50 @@ class HomeSettingsPage extends StatelessWidget {
       card(icon, color, title, subtitle,
           trailing: Switch(value: opts.b(k, def), onChanged: (v) => opts.set(k, v)));
 
+  Widget dockSection() {
+    final apps = launcher.apps;
+    return card(Icons.dock, const Color(0xFF22C55E), 'الشريط السفلي',
+        'تطبيقات الشريط الثابت تحت الشاشة',
+        trailing: Switch(
+            value: launcher.dockOn,
+            onChanged: (v) => launcher.change(() => launcher.dockOn = v)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('عدد الأيقونات', style: TextStyle(fontSize: 13)),
+          const SizedBox(height: 8),
+          chips(const ['3', '4', '5', '6'], launcher.dockMax - 3,
+              (i) => launcher.change(() => launcher.dockMax = i + 3)),
+          const SizedBox(height: 12),
+          Text('اختر التطبيقات (${launcher.dock.length} من ${launcher.dockMax})',
+              style: const TextStyle(fontSize: 13)),
+          const SizedBox(height: 8),
+          if (apps.isEmpty)
+            const Text('افتح درج التطبيقات مرة واحدة وارجع هنا',
+                style: TextStyle(color: Colors.white70))
+          else
+            SizedBox(
+              height: 260,
+              child: ListView(children: [
+                for (final a in apps)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(a['name'] as String, maxLines: 1),
+                    value: launcher.dock.contains(a['package']),
+                    onChanged: (v) => launcher.change(() {
+                      if (v == true) {
+                        if (launcher.dock.length < launcher.dockMax) {
+                          launcher.dock.add(a['package'] as String);
+                        }
+                      } else {
+                        launcher.dock.remove(a['package']);
+                      }
+                    }),
+                  ),
+              ]),
+            ),
+        ]));
+  }
+
   Widget palette(String title, String hueKey, String satKey, String lightKey,
       double hue, double sat, double light) {
     final color = hueColor(opts.d(hueKey, hue), opts.d(satKey, sat), opts.d(lightKey, light));
@@ -659,14 +703,14 @@ class HomeSettingsPage extends StatelessWidget {
                       ),
                     ),
                     if (!empty && place == 1) search,
-                    if (!empty)
+                    if (launcher.dockOn)
                       Container(
                         margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                             color: Colors.white12, borderRadius: BorderRadius.circular(24)),
                         child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                          for (var i = 0; i < 4; i++)
+                          for (var i = 0; i < launcher.dockMax.clamp(3, 6); i++)
                             Container(
                               width: 46,
                               height: 46,
@@ -704,11 +748,15 @@ class HomeSettingsPage extends StatelessWidget {
               child: Stack(children: [
                 Positioned.fill(
                   child: ListView(
-                    padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
+                    padding: EdgeInsets.fromLTRB(12, phoneH + 8, 12, 24),
                     children: [
                       toggle(Icons.crop_square, const Color(0xFF0EA5A4),
                           'الشاشة الرئيسية فارغة',
                           'كل الصفحات فاضية، والتطبيقات من الدرج بس', 'homeEmpty'),
+                      toggle(Icons.newspaper, const Color(0xFF3B82F6),
+                          'شاشة الأخبار',
+                          'صفحة الأخبار عند التمرير يمين أو شمال', 'newsOn', true),
+                      dockSection(),
                       gridPicker(),
                       pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
                           'عدد الأيقونات في الصف الواحد',
