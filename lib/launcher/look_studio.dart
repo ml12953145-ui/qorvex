@@ -10,6 +10,8 @@ const iconStyles = [
   ('أندرويد 18', Icons.android),
   ('3D كاملة', Icons.view_in_ar),
   ('بارزة لبرة', Icons.layers),
+  ('أسود خطي', Icons.dark_mode),
+  ('رمادي', Icons.contrast),
 ];
 
 void showLookStudio(BuildContext context) => showModalBottomSheet(
@@ -132,8 +134,8 @@ class _StudioState extends State<_Studio> {
                           ),
                       ])
                     : Column(children: [
-                        wallGrid('خلفيات آيفون السوداء', 100),
-                        wallGrid('خلفيات أندرويد 18', 106),
+                        wallGrid('خلفيات سوداء', 100),
+                        wallGrid('خلفيات ملونة', 106),
                         const SizedBox(height: 14),
                         FilledButton.icon(
                           icon: const Icon(Icons.photo_library),
