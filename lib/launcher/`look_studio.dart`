@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'config.dart';
+import 'icon.dart';
 import 'wallpaper.dart';
 
 const iconStyles = [
@@ -32,32 +33,13 @@ class _StudioState extends State<_Studio> {
   Widget sample(int style) {
     final colors = [0xFF22C55E, 0xFF1D5BFF, 0xFFEC4899, 0xFFFFC53D];
     final icons = [Icons.call, Icons.camera_alt, Icons.music_note, Icons.map];
-    return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-      for (var i = 0; i < 4; i++)
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: Color(colors[i]),
-            borderRadius: BorderRadius.circular(
-                style == 1 ? 16 : style == 2 ? 26 : 14),
-            border: style == 1
-                ? Border.all(color: Colors.white54)
-                : style == 2
-                    ? Border.all(color: Colors.white, width: 2)
-                    : null,
-            boxShadow: [
-              if (style == 3)
-                const BoxShadow(
-                    color: Colors.black87, offset: Offset(4, 6), blurRadius: 2),
-              if (style == 4)
-                const BoxShadow(
-                    color: Colors.black, offset: Offset(0, 10), blurRadius: 14),
-            ],
-          ),
-          child: Icon(icons[i], color: Colors.white),
-        ),
-    ]);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        for (var i = 0; i < 4; i++)
+          styledSample(icons[i], Color(colors[i]), 52, style, i),
+      ]),
+    );
   }
 
   Widget wallGrid(String title, int start) => Column(
