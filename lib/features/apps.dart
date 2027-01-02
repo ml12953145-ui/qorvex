@@ -109,6 +109,20 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           ...apps.where((a) => a['package'] == id && !hidden.contains(id))
       ];
 
+  bool tempHidden(String id) {
+    final map = opts.v['tempHide'] as Map?;
+    final until = (map?[id] as num?)?.toInt() ?? 0;
+    return until > DateTime.now().millisecondsSinceEpoch;
+  }
+
+  void hideFor(String id, Duration d) {
+    final map = <String, dynamic>{
+      ...?(opts.v['tempHide'] as Map?)?.cast<String, dynamic>(),
+    };
+    map[id] = DateTime.now().add(d).millisecondsSinceEpoch;
+    opts.set('tempHide', map);
+  }
+
   Widget icon(Map a, double s) {
     final base = opts.d('drawerGlow', 0).clamp(0.0, 22.0);
     if (base == 0) return iconView(a['icon'] as Uint8List, s);
@@ -378,8 +392,20 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     return byIds(ids).take(columns).toList();
   }
 
+  Widget waveWrap(Widget child, int i) {
+    if (!opts.b('drawerWave') || i < 0) return child;
+    final power = opts.d('drawerWavePower', 6).clamp(0.0, 14.0);
+    return LiveFx(builder: (t) {
+      final phase = t + (i % columns) / columns + (i ~/ columns) / 6;
+      return Transform.translate(
+        offset: Offset(0, sin(phase * pi * 2) * power),
+        child: child,
+      );
+    });
+  }
+
   Widget cellOf(Object it, [int i = -1]) {
-    final cell = switch (it) {
+    var cell = switch (it) {
       Map a => appTile(a),
       'settings' => settingsTile(
           () => openSettings(context, widget.store), size,
@@ -387,6 +413,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       String name => folderTile(name),
       _ => const SizedBox(),
     };
+    cell = waveWrap(cell, i);
     if (query.isEmpty || !opts.b('sbMagnet', true) || i < 0) return cell;
     if (i == 0) {
       return Transform.scale(
@@ -417,26 +444,29 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       itemBuilder: (_, i) {
         final it = all[i];
         if (it is Map) {
-          return Padding(
-            padding: EdgeInsets.symmetric(vertical: 6 + launcher.gapY / 2),
-            child: Row(children: [
-              GestureDetector(
-                onTap: () => open(it),
-                onLongPress: () => menu(it),
-                child: icon(it, size),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: InkWell(
+          return waveWrap(
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 6 + launcher.gapY / 2),
+              child: Row(children: [
+                GestureDetector(
                   onTap: () => open(it),
                   onLongPress: () => menu(it),
-                  child: Text(it['name'] as String,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle(3)),
+                  child: icon(it, size),
                 ),
-              ),
-            ]),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: InkWell(
+                    onTap: () => open(it),
+                    onLongPress: () => menu(it),
+                    child: Text(it['name'] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: labelStyle(3)),
+                  ),
+                ),
+              ]),
+            ),
+            i,
           );
         }
         if (it == 'settings') {
@@ -485,7 +515,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                   mainAxisExtent: size + 40 + launcher.gapY,
                   crossAxisSpacing: launcher.gapX),
               itemCount: (all.length - p * per).clamp(0, per),
-              itemBuilder: (_, i) => cellOf(all[p * per + i]));
+              itemBuilder: (_, i) => cellOf(all[p * per + i], i));
         },
       );
     }
@@ -578,12 +608,21 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             opts.b('drawerSwipeSearch', true)) {
           searchFocus.requestFocus();
         }
+        if (opts.b('drawerFollow') && n is ScrollUpdateNotification) {
+          setState(() => offset = n.metrics.pixels);
+        }
         return false;
       },
       child: ListView(
         controller: scroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        children: [board],
+        children: [
+          if (opts.b('drawerFollow'))
+            Transform.translate(
+                offset: Offset(sin(offset / 220) * 10, 0), child: board)
+          else
+            board,
+        ],
       ),
     );
     if (!lettersOn) return list;
@@ -720,6 +759,10 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                   () => change(() => dock.add(id))),
             item(Icons.visibility_off, 'إخفاء التطبيق',
                 () => change(() => hidden.add(id))),
+            item(Icons.timer_off, 'إخفاء مؤقت: ساعة',
+                () => hideFor(id, const Duration(hours: 1))),
+            item(Icons.timer_off_outlined, 'إخفاء مؤقت: يوم',
+                () => hideFor(id, const Duration(days: 1))),
             if (inFolder)
               item(Icons.folder_off, 'إخراج من المجلد', () => change(() {
                     for (final l in folders.values) {
@@ -1082,6 +1125,72 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
+  // Living drawer background: slides, breathes, polar wave or star dust,
+  // and shifts with scrolling when apps follow the background.
+  Widget livingBackground(Widget child) {
+    if (!opts.b('drawerWall') && !opts.b('drawerFollow')) {
+      final tint = hueColor(opts.d('drawerHue', 260), opts.d('drawerSat', .5),
+          opts.d('drawerLight', .12));
+      return ColoredBox(
+        color: tint.withAlpha((255 * opts.d('drawerTint', .35)).round()),
+        child: child,
+      );
+    }
+    return LiveFx(builder: (t) {
+      final move = opts.b('drawerWall')
+          ? t * opts.d('drawerWallPower', 1).clamp(0.0, 1.0)
+          : 0.0;
+      final mode = opts.n('drawerWallMove', 0);
+      final followShift = opts.b('drawerFollow') ? offset / 8 : 0.0;
+      final hueShift = switch (mode) {
+        1 => 70 * move,
+        2 => 150 * move,
+        _ => 0.0,
+      };
+      final top = hueColor(
+          opts.d('drawerHue', 260) + hueShift + followShift,
+          opts.d('drawerSat', .5),
+          opts.d('drawerLight', .12) + (mode == 1 ? .08 * move : 0));
+      final bottom = hueColor(
+          opts.d('drawerHue', 260) - hueShift + followShift,
+          opts.d('drawerSat', .5),
+          (opts.d('drawerLight', .12) * .5).clamp(0.0, 1.0));
+      final alpha = (255 * opts.d('drawerTint', .35)).round();
+      return Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment(-1 + 2 * move, -1),
+            end: Alignment(1 - 2 * move, 1),
+            colors: [top.withAlpha(alpha), bottom.withAlpha(alpha)],
+          ),
+        ),
+        child: Stack(children: [
+          if (mode == 3 && opts.b('drawerWall'))
+            Positioned.fill(
+              child: LayoutBuilder(builder: (_, box) {
+                return Stack(children: [
+                  for (var i = 0; i < 60; i++)
+                    Positioned(
+                      left: (i * 73 % 100) / 100 * box.maxWidth,
+                      top: (((i * 37 % 100) / 100) +
+                              move * .08 * (i % 3 + 1)) %
+                          1 *
+                          box.maxHeight,
+                      child: CircleAvatar(
+                        radius: i % 5 == 0 ? 2.2 : 1.2,
+                        backgroundColor: Colors.white.withAlpha(
+                            (90 + 140 * ((i + move * 10) % 1)).round()),
+                      ),
+                    ),
+                ]);
+              }),
+            ),
+          child,
+        ]),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final searching = query.isNotEmpty;
@@ -1090,6 +1199,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final inFolders = folders.values.expand((l) => l).toSet();
     final shown = apps.where((a) {
       final id = a['package'] as String;
+      if (tempHidden(id)) return false;
       if (hidden.contains(id) &&
           !(searching && !opts.b('appsHideFromSearch', true))) {
         return false;
@@ -1146,15 +1256,12 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         ? byIds(launcher.shownDock).take(launcher.dockMax).toList()
         : <Map>[];
     final place = opts.n('drawerSearch', 0);
-    final tint = hueColor(opts.d('drawerHue', 260), opts.d('drawerSat', .5),
-        opts.d('drawerLight', .12));
     final top = topApps;
     final calc = searching ? calcResult() : null;
     final unit = searching ? unitResult() : null;
 
-    return ColoredBox(
-      color: tint.withAlpha((255 * opts.d('drawerTint', .35)).round()),
-      child: Column(children: [
+    return livingBackground(
+      Column(children: [
         if (place == 0) searchBar(),
         if (place == 0) historyChips(),
         if (searching && calc != null) answerCard(calc, Icons.calculate),
@@ -1180,7 +1287,8 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           SizedBox(
             height: size + 40 + launcher.gapY,
             child: Row(children: [
-              for (final a in top) Expanded(child: appTile(a)),
+              for (final (i, a) in top.indexed)
+                Expanded(child: waveWrap(appTile(a), i)),
             ]),
           ),
         Expanded(
