@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core.dart';
 import 'config.dart';
@@ -16,6 +18,11 @@ BoxDecoration frost([double r = 22]) => BoxDecoration(
     color: Colors.black.withAlpha(140),
     borderRadius: BorderRadius.circular(r),
     border: Border.all(color: Colors.white24));
+
+const homeDeleteFxNames = [
+  'تفتيت تراب', 'انفجار جسيمات', 'احتراق', 'تجميد وتكسير', 'ثقب أسود',
+  'دوّامة', 'ذوبان', 'تمزيق ورق', 'بالون', 'برق', 'بدون حركة',
+];
 
 final homeData = HomeData();
 
@@ -90,6 +97,9 @@ class _HomeState extends State<Home> {
   SharedPreferences? prefs;
   Offset? down;
   bool dragging = false;
+  int? deleting;
+  Map? deletingApp;
+  bool? barsHidden;
 
   @override
   void initState() {
@@ -179,6 +189,57 @@ class _HomeState extends State<Home> {
         list[slot] = id;
         homeData.pages[widget.index] = list;
       });
+
+  // The icon plays its delete animation first, then the slot empties.
+  void deleteApp(int slot, Map a) {
+    final id = a['package'] as String;
+    final mode = opts.n('homeDeleteFx', 0).clamp(0, 10);
+    void finish() {
+      set(slot, '');
+      if (mounted) {
+        setState(() {
+          deleting = null;
+          deletingApp = null;
+        });
+        if (opts.b('lookUndo', true)) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('اتحذف ${appName(a)} من الشاشة الرئيسية'),
+            action: SnackBarAction(
+                label: 'تراجع', onPressed: () => set(slot, id)),
+          ));
+        }
+      }
+    }
+
+    if (mode == 10) {
+      finish();
+      return;
+    }
+    setState(() {
+      deleting = slot;
+      deletingApp = a;
+    });
+    Future.delayed(const Duration(milliseconds: 780), finish);
+  }
+
+  void applyBars() {
+    final hide = opts.b('lookHideStatus');
+    if (barsHidden == hide) return;
+    barsHidden = hide;
+    SystemChrome.setEnabledSystemUIMode(
+        hide ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+      statusBarColor:
+          opts.b('lookStatusClear', true) ? Colors.transparent : Colors.black,
+      systemNavigationBarColor:
+          opts.b('lookNavClear', true) ? Colors.transparent : Colors.black,
+      statusBarIconBrightness: switch (opts.n('lookDarkIcons', 0)) {
+        1 => Brightness.dark,
+        2 => Brightness.light,
+        _ => Brightness.light,
+      },
+    ));
+  }
 
   Future<void> pick(int slot) async {
     final id = await showModalBottomSheet<String>(
@@ -351,7 +412,7 @@ class _HomeState extends State<Home> {
               title: const Text('حذف'),
               onTap: () {
                 Navigator.pop(c);
-                set(slot, '');
+                deleteApp(slot, a);
               },
             ),
             ListTile(
@@ -394,6 +455,13 @@ class _HomeState extends State<Home> {
   }
 
   Widget slot(int i, String id) {
+    if (deleting == i && deletingApp != null) {
+      return _DeleteFx(
+        mode: opts.n('homeDeleteFx', 0).clamp(0, 10),
+        power: opts.d('homeDeletePower', 1).clamp(.4, 2.0),
+        child: icon(deletingApp!),
+      );
+    }
     final a = find(id);
     return DragTarget<int>(
       onAcceptWithDetails: (d) {
@@ -563,6 +631,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([launcher, homeData, opts]),
         builder: (context, _) {
+          applyBars();
           if (widget.index >= homeData.pages.length) return const SizedBox();
           final ids = homeData.page(widget.index);
           final first = widget.index == 0;
@@ -586,10 +655,11 @@ class _HomeState extends State<Home> {
                   ? Column(children: [
                       const Spacer(),
                       indicator(),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: SearchBox(),
-                      ),
+                      if (!opts.b('lookHideSearch'))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: SearchBox(),
+                        ),
                       const SizedBox(height: 10),
                     ])
                   : Column(children: [
@@ -611,14 +681,140 @@ class _HomeState extends State<Home> {
                             ]),
                       ),
                       indicator(),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: SearchBox(),
-                      ),
+                      if (!opts.b('lookHideSearch'))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: SearchBox(),
+                        ),
                       const SizedBox(height: 10),
                     ]),
             ),
           );
         },
       );
+}
+
+// Delete animation for a home icon. Particles are painted, the icon
+// itself only transforms, so nothing rebuilds heavily per frame.
+class _DeleteFx extends StatelessWidget {
+  const _DeleteFx({required this.mode, required this.power, required this.child});
+  final int mode;
+  final double power;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 780),
+        curve: Curves.easeIn,
+        builder: (_, t, child) {
+          final left = 1 - t;
+          Widget body = Opacity(opacity: left.clamp(0.0, 1.0), child: child);
+          body = switch (mode) {
+            1 => Transform.scale(scale: 1 + t * .5 * power, child: body),
+            2 => Transform.translate(
+                offset: Offset(0, -t * 14 * power),
+                child: Transform.scale(scale: left, child: body)),
+            3 => Transform.rotate(angle: t * .25, child: body),
+            4 => Transform.rotate(
+                angle: t * pi * 2 * power,
+                child: Transform.scale(scale: left, child: body)),
+            5 => Transform.rotate(
+                angle: t * pi * 3,
+                child: Transform.scale(scale: left * left, child: body)),
+            6 => Transform(
+                alignment: Alignment.bottomCenter,
+                transform: Matrix4.diagonal3Values(1 + t * .4, left, 1),
+                child: body),
+            7 => Transform.translate(
+                offset: Offset(t * 30 * power, -t * 10),
+                child: Transform.rotate(angle: t * .6, child: body)),
+            8 => Transform.translate(
+                offset: Offset(sin(t * 9) * 6, -t * t * 90 * power),
+                child: Transform.scale(scale: 1 + sin(t * pi) * .35, child: body)),
+            9 => Transform.scale(
+                scale: t < .25 ? 1 + t : left,
+                child: Opacity(
+                    opacity: t < .25 ? 1 : left, child: child)),
+            _ => Transform.translate(
+                offset: Offset(sin(t * 22) * 2 * power, t * t * 26 * power),
+                child: Transform.scale(scale: 1 - t * .25, child: body)),
+          };
+          if (mode > 3 && mode != 9) return body;
+          return Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+            body,
+            Positioned.fill(
+              child: CustomPaint(painter: _CrumblePainter(t, mode, power)),
+            ),
+          ]);
+        },
+        child: child,
+      );
+}
+
+class _CrumblePainter extends CustomPainter {
+  _CrumblePainter(this.t, this.mode, this.power);
+  final double t;
+  final int mode;
+  final double power;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2 - 8);
+    final paint = Paint();
+    for (var i = 0; i < 46; i++) {
+      final seed = (i * 73 % 100) / 100;
+      final seed2 = (i * 37 % 100) / 100;
+      final angle = seed * pi * 2;
+      final Offset at;
+      final double radius;
+      if (mode == 0) {
+        // Dirt clod crumbling: chunks break off and fall down.
+        at = center +
+            Offset((seed - .5) * size.width * .8,
+                (seed2 - .5) * 34 + t * t * (46 + seed * 40) * power);
+        radius = (1 - t) * (2 + seed2 * 4);
+        paint.color = Color.lerp(const Color(0xFF8A6A48),
+                const Color(0xFF5C4630), seed)!
+            .withAlpha(((1 - t) * 255).round());
+      } else if (mode == 1) {
+        at = center +
+            Offset(cos(angle) * t * 52 * power, sin(angle) * t * 52 * power);
+        radius = (1 - t) * 3.4;
+        paint.color = HSVColor.fromAHSV(1 - t, seed * 360, .85, .95).toColor();
+      } else if (mode == 2) {
+        at = center +
+            Offset((seed - .5) * 44 + sin(t * 7 + i) * 5,
+                18 - t * (52 + seed2 * 34) * power);
+        radius = (1 - t) * (2 + seed * 3);
+        paint.color = Color.lerp(Colors.orange, Colors.grey, t)!
+            .withAlpha(((1 - t) * 255).round());
+      } else if (mode == 9) {
+        if (t > .45) return;
+        paint
+          ..color = Colors.yellowAccent
+          ..strokeWidth = 2.4
+          ..style = PaintingStyle.stroke;
+        final path = Path()..moveTo(center.dx, center.dy - 52);
+        for (var s = 1; s <= 5; s++) {
+          path.lineTo(center.dx + (s.isOdd ? -9 : 9) * seed,
+              center.dy - 52 + s * 12);
+        }
+        canvas.drawPath(path, paint);
+        return;
+      } else {
+        // Frozen shards dropping.
+        at = center +
+            Offset((seed - .5) * size.width * .85,
+                (seed2 - .5) * 30 + t * t * 58 * power);
+        radius = (1 - t) * (1.6 + seed * 2.6);
+        paint.color =
+            Colors.lightBlueAccent.withAlpha(((1 - t) * 230).round());
+      }
+      if (radius > 0) canvas.drawCircle(at, radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CrumblePainter old) => old.t != t;
 }
