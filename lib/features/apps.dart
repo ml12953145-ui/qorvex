@@ -129,6 +129,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     if (base == 0) return iconView(a['icon'] as Uint8List, s);
     final mode = opts.n('drawerGlowMode', 0);
     final seed = (a['package'] as String).hashCode % 360;
+    final picture = iconView(a['icon'] as Uint8List, s);
     return LiveFx(builder: (t) {
       final glow = switch (mode) {
         1 => base * (.45 + .55 * t),
@@ -152,7 +153,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                   spreadRadius: glow / 2),
           ],
         ),
-        child: iconView(a['icon'] as Uint8List, s),
+        child: picture,
       );
     });
   }
@@ -264,6 +265,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       if (cover != null) {
         return Image.file(File(cover),
             fit: BoxFit.cover,
+            cacheWidth: 512,
             errorBuilder: (_, __, ___) => const Icon(Icons.folder));
       }
       if (opts.b('fSmartFace') && inside.isNotEmpty) {
@@ -408,8 +410,9 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         ),
     ]);
     if (opts.b('fLiveSize')) {
+      // Grows up to the cell size, never over the neighbours.
       picture = Transform.scale(
-        scale: .85 + min(inside.length, 12) / 12 * .3,
+        scale: .78 + min(inside.length, 12) / 12 * .22,
         child: picture,
       );
     }
@@ -418,26 +421,31 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         alignment: Alignment.center,
         transform: Matrix4.identity()
           ..setEntry(3, 2, .0012)
-          ..rotateX(sin(offset / 180) * .18)
-          ..rotateY(cos(offset / 220) * .12),
+          ..rotateX(.1)
+          ..rotateY(-.08),
         child: picture,
       );
     }
-    Widget whole = tile(
-      picture,
-      name,
-      onTap: () => openFolder(name),
-      onLongPress: () => opts.b('fPeek') ? peekFolder(name) : folderMenu(name),
+    Widget whole = RepaintBoundary(
+      child: tile(
+        picture,
+        name,
+        onTap: () => openFolder(name),
+        onLongPress: () =>
+            opts.b('fPeek') ? peekFolder(name) : folderMenu(name),
+      ),
     );
     if (opts.b('fWave')) {
       final power = opts.d('fWavePower', 6).clamp(0.0, 14.0);
+      final cached = whole;
       whole = LiveFx(builder: (t) => Transform.translate(
             offset: Offset(0, sin(t * pi * 2) * power),
             child: Transform.rotate(
-                angle: sin(t * pi * 2) * .02, child: whole),
+                angle: sin(t * pi * 2) * .02, child: cached),
           ));
     }
     if (!opts.b('fSwallow')) return whole;
+    final cached = whole;
     return DragTarget<Map>(
       onAcceptWithDetails: (d) {
         final id = d.data['package'] as String;
@@ -450,8 +458,8 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         });
       },
       builder: (_, candidate, __) => Transform.scale(
-        scale: candidate.isEmpty ? 1 : 1.18,
-        child: whole,
+        scale: candidate.isEmpty ? 1 : 1.12,
+        child: cached,
       ),
     );
   }
@@ -507,11 +515,12 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   Widget waveWrap(Widget child, int i) {
     if (!opts.b('drawerWave') || i < 0) return child;
     final power = opts.d('drawerWavePower', 6).clamp(0.0, 14.0);
+    final cached = RepaintBoundary(child: child);
     return LiveFx(builder: (t) {
       final phase = t + (i % columns) / columns + (i ~/ columns) / 6;
       return Transform.translate(
         offset: Offset(0, sin(phase * pi * 2) * power),
-        child: child,
+        child: cached,
       );
     });
   }
@@ -655,7 +664,9 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                 (columns - spanC))
             .round();
     final fillW = (spanC * cellW - 14) * opts.d('fFillW', 1).clamp(.6, 1.0);
-    final fillH = (spanR * rowH - 40) * opts.d('fFillH', 1).clamp(.6, 1.0);
+    // Leave room for the folder name so it never covers the row below.
+    final fillH = (spanR * rowH - (labels ? 54 : 10)) *
+        opts.d('fFillH', 1).clamp(.6, 1.0);
 
     bool inFolder(int r, int c) =>
         hasFolder &&
@@ -726,8 +737,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             opts.b('drawerSwipeSearch', true)) {
           searchFocus.requestFocus();
         }
-        if ((opts.b('drawerFollow') || opts.b('fTilt')) &&
-            n is ScrollUpdateNotification) {
+        if (opts.b('drawerFollow') && n is ScrollUpdateNotification) {
           setState(() => offset = n.metrics.pixels);
         }
         return false;
@@ -1256,6 +1266,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         child: child,
       );
     }
+    final cached = child;
     return LiveFx(builder: (t) {
       final move = opts.b('drawerWall')
           ? t * opts.d('drawerWallPower', 1).clamp(0.0, 1.0)
@@ -1305,7 +1316,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                 ]);
               }),
             ),
-          child,
+          cached,
         ]),
       );
     });
