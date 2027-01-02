@@ -1,6 +1,7 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 
-/// The opening wordmark: emblem, QORVEX, LAUNCHER, CREATIVITY.
+/// The opening wordmark: Q emblem, QORVEX, LAUNCHER, CREATIVITY.
 class Brand extends StatelessWidget {
   const Brand({super.key});
 
@@ -17,20 +18,10 @@ class Brand extends StatelessWidget {
         child: Directionality(
           textDirection: TextDirection.ltr,
           child: Column(children: [
-            Container(
-              width: 120,
-              height: 120,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(34),
-                gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF7B3FF2), Color(0xFF1D5BFF)]),
-                boxShadow: const [BoxShadow(color: Color(0x887B3FF2), blurRadius: 40)],
-              ),
-              child: const Text('Q',
-                  style: TextStyle(fontSize: 76, fontWeight: FontWeight.w900)),
+            SizedBox(
+              width: 150,
+              height: 150,
+              child: CustomPaint(painter: _Emblem()),
             ),
             const SizedBox(height: 28),
             ShaderMask(
@@ -49,4 +40,48 @@ class Brand extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// A Q drawn as one ring with a cut tail and a dot in the middle.
+class _Emblem extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final center = rect.center;
+    final radius = size.width * .38;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * .11
+      ..strokeCap = StrokeCap.round
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFB794FF), Color(0xFF7B3FF2), Color(0xFF1D5BFF)],
+      ).createShader(rect);
+
+    // The ring, open at the bottom right where the tail leaves.
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius),
+        pi * .28, pi * 1.72, false, paint);
+
+    // The tail of the Q.
+    final tail = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * .11
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF1D5BFF);
+    canvas.drawLine(center + Offset(radius * .45, radius * .45),
+        center + Offset(radius * 1.05, radius * 1.05), tail);
+
+    // The dot in the middle.
+    canvas.drawCircle(
+        center,
+        size.width * .07,
+        Paint()
+          ..shader = const LinearGradient(
+            colors: [Color(0xFFFFFFFF), Color(0xFF6EA8FF)],
+          ).createShader(rect));
+  }
+
+  @override
+  bool shouldRepaint(_Emblem old) => false;
 }
