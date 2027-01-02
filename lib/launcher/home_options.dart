@@ -355,24 +355,26 @@ class HomeSettingsPage extends StatelessWidget {
     final barFg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
     return Center(
       child: Container(
-        width: 160,
-        height: 320,
-        padding: const EdgeInsets.all(6),
+        width: 205,
+        height: 420,
+        padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
           color: Colors.black,
-          borderRadius: BorderRadius.circular(38),
-          border: Border.all(color: Colors.white38, width: 2),
+          borderRadius: BorderRadius.circular(44),
+          border: Border.all(color: Colors.white24, width: 1.5),
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(40),
           child: LiveWallpaper(
             child: Column(children: [
               Container(
-                width: 52,
-                height: 16,
-                margin: const EdgeInsets.only(top: 6),
+                width: 12,
+                height: 12,
+                margin: const EdgeInsets.only(top: 8),
                 decoration: BoxDecoration(
-                    color: Colors.black, borderRadius: BorderRadius.circular(10)),
+                    color: Colors.black,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white24)),
               ),
               Expanded(
                 child: GridView.builder(
@@ -404,7 +406,7 @@ class HomeSettingsPage extends StatelessWidget {
               ),
               Container(
                 height: 30 * opts.d('searchSize', 1).clamp(.7, 1.5),
-                margin: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+                margin: const EdgeInsets.fromLTRB(8, 4, 8, 6),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: opts.b('wire') ? Colors.transparent : barBg.withAlpha(alpha),
@@ -417,6 +419,13 @@ class HomeSettingsPage extends StatelessWidget {
                   Expanded(child: Text('البحث هنا...', style: TextStyle(color: barFg.withAlpha(180), fontSize: 10))),
                   Icon(Icons.mic, color: barFg, size: 14),
                 ]),
+              ),
+              Container(
+                width: 72,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                    color: Colors.white70, borderRadius: BorderRadius.circular(2)),
               ),
             ]),
           ),
