@@ -489,7 +489,7 @@ class HomeSettingsPage extends StatelessWidget {
                           (x) => '${x.round()}°'),
                     toggle(Icons.border_outer, const Color(0xFF64748B), 'إطار بس',
                         'بدون خلفية، حدود بس', 'wire'),
-                    toggle(Icons.shadow, const Color(0xFF1F2937), 'ظل الشريط',
+                    toggle(Icons.layers, const Color(0xFF1F2937), 'ظل الشريط',
                         'ظل تحت شريط البحث', 'shadow'),
                     toggle(Icons.mic, const Color(0xFFEF4444), 'زر الصوت',
                         'المايك في شريط البحث', 'voice', true),
