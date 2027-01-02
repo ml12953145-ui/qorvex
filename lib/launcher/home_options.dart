@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,8 @@ const zoomModes = ['بدون', 'تكبير', 'تصغير', 'نبضة قلب', '�
 const glowModes = ['ثابت', 'نابض', 'قوس قزح', 'بلون الرمز', 'موجة صفوف'];
 const swipeDirs = ['من الأسفل', 'من الأعلى', 'الاثنين معاً'];
 const barPresets = [(0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (228.0, .65, .22), (262.0, .55, .32), (338.0, .6, .3), (160.0, .65, .18)];
+const barBgModes = ['لون واحد', 'مدرج', 'صورة من التلفون'];
+const barAngles = ['أفقي', 'قطري', 'عمودي', 'قطري عكسي'];
 
 Color hueColor(double hue, [double sat = .7, double light = .5]) =>
     HSLColor.fromAHSL(1, hue % 360, sat.clamp(0.0, 1.0), light.clamp(0.0, 1.0)).toColor();
@@ -45,6 +48,8 @@ class HomeOptions extends ChangeNotifier {
   int get rows => n('rows', 5).clamp(1, 10);
   bool get swipeDrawer => b('swipeDrawer', true);
   int get swipeDir => n('swipeDir', 2).clamp(0, 2);
+  int get barBgMode => n('bgMode', b('bgGrad') ? 1 : 0).clamp(0, 2);
+  String get barBgImage => v['bgImage'] as String? ?? '';
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
@@ -64,37 +69,57 @@ class HomeOptions extends ChangeNotifier {
   }
 }
 
+// Search bar background: one color, 3-color gradient, or a phone photo.
+BoxDecoration barDecoration({bool shadow = false}) {
+  final alpha = (255 * (1 - opts.d('clear', .4).clamp(0.0, 1.0))).round();
+  final c1 = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
+  final c2 = hueColor(opts.d('bgHue2', 190), opts.d('bgSat2', .7), opts.d('bgLight2', .4));
+  final c3 = hueColor(opts.d('bgHue3', 320), opts.d('bgSat3', .7), opts.d('bgLight3', .45));
+  final fg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
+  final wire = opts.b('wire');
+  final mode = opts.barBgMode;
+  final image = opts.barBgImage;
+  final angle = opts.n('bgAngle', 0).clamp(0, 3);
+  final mix = opts.d('bgMix', .5).clamp(.15, .85);
+  return BoxDecoration(
+    color: wire || mode != 0 ? Colors.transparent : c1.withAlpha(alpha),
+    gradient: wire || mode != 1
+        ? null
+        : LinearGradient(
+            begin: [Alignment.centerLeft, Alignment.topLeft, Alignment.topCenter, Alignment.bottomLeft][angle],
+            end: [Alignment.centerRight, Alignment.bottomRight, Alignment.bottomCenter, Alignment.topRight][angle],
+            colors: [c1.withAlpha(alpha), c3.withAlpha(alpha), c2.withAlpha(alpha)],
+            stops: [0, mix, 1]),
+    image: wire || mode != 2 || image.isEmpty
+        ? null
+        : DecorationImage(
+            image: FileImage(File(image)),
+            fit: BoxFit.cover,
+            opacity: 1 - opts.d('clear', .4).clamp(0.0, 1.0),
+            colorFilter: ColorFilter.mode(
+                Colors.black.withAlpha(
+                    (255 * opts.d('bgDim', .25).clamp(0.0, .8)).round()),
+                BlendMode.srcOver),
+          ),
+    borderRadius: BorderRadius.circular(opts.d('radius', 22)),
+    border: Border.all(color: wire ? fg : Colors.white24),
+    boxShadow: [
+      if (shadow && opts.b('shadow'))
+        const BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 6))
+    ],
+  );
+}
+
 class SearchBox extends StatelessWidget {
   const SearchBox({super.key});
   @override
   Widget build(BuildContext context) {
-    final alpha = (255 * (1 - opts.d('clear', .4))).round();
-    final bg = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
-    final bg2 = hueColor(opts.d('bgHue2', 190), opts.d('bgSat2', .7).clamp(.3, 1.0),
-        opts.d('bgLight2', .4).clamp(.25, .65));
-    final bg1 = hueColor(opts.d('bgHue', 260), opts.d('bgSat', .7).clamp(.3, 1.0),
-        opts.d('bgLight', .35).clamp(.25, .65));
-    final grad = opts.b('bgGrad');
     final fg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
-    final wire = opts.b('wire');
     final now = DateTime.now();
-    final angle = opts.n('bgAngle', 0);
-    final mix = opts.d('bgMix', .5).clamp(.15, .85);
     return Container(
       height: 54 * opts.d('searchSize', 1).clamp(.7, 1.5),
       margin: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-          color: wire || grad ? Colors.transparent : bg.withAlpha(alpha),
-          gradient: wire || !grad
-              ? null
-              : LinearGradient(
-                  begin: [Alignment.centerLeft, Alignment.topLeft, Alignment.topCenter, Alignment.bottomLeft][angle],
-                  end: [Alignment.centerRight, Alignment.bottomRight, Alignment.bottomCenter, Alignment.topRight][angle],
-                  colors: [bg1.withAlpha(alpha), Color.lerp(bg1, bg2, .5)!.withAlpha(alpha), bg2.withAlpha(alpha)],
-                  stops: [0, mix, 1]),
-          borderRadius: BorderRadius.circular(opts.d('radius', 22)),
-          border: Border.all(color: wire ? fg : Colors.white24),
-          boxShadow: [if (opts.b('shadow')) const BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 6))]),
+      decoration: barDecoration(shadow: true),
       child: TextField(
         style: TextStyle(
             color: fg,
@@ -348,11 +373,92 @@ class HomeSettingsPage extends StatelessWidget {
 
   String percent(double x) => '${(x * 100).round()}%';
 
+  Widget palette(String title, String hueKey, String satKey, String lightKey,
+      double hue, double sat, double light) {
+    final color =
+        hueColor(opts.d(hueKey, hue), opts.d(satKey, sat), opts.d(lightKey, light));
+    Widget bar(String label, String k, double def, double max,
+            List<Color> colors) =>
+        Row(children: [
+          SizedBox(
+              width: 52,
+              child: Text(label, style: const TextStyle(fontSize: 12))),
+          Expanded(
+            child: Stack(alignment: Alignment.center, children: [
+              Container(
+                height: 14,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(7),
+                    gradient: LinearGradient(colors: colors)),
+              ),
+              Slider(
+                  value: opts.d(k, def).clamp(0.0, max),
+                  min: 0,
+                  max: max,
+                  activeColor: Colors.transparent,
+                  inactiveColor: Colors.transparent,
+                  onChanged: (v) => opts.set(k, v)),
+            ]),
+          ),
+        ]);
+    return card(Icons.color_lens, color, title, 'لوحة ألوان حرة، اختر أي لون',
+        trailing: CircleAvatar(radius: 18, backgroundColor: color),
+        child: Column(children: [
+          bar('اللون', hueKey, hue, 360,
+              [for (var i = 0; i <= 6; i++) hueColor(i * 60.0, 1, .5)]),
+          bar('التشبع', satKey, sat, 1, [
+            hueColor(opts.d(hueKey, hue), 0, .5),
+            hueColor(opts.d(hueKey, hue), 1, .5),
+          ]),
+          bar('الإضاءة', lightKey, light, 1, [
+            Colors.black,
+            hueColor(opts.d(hueKey, hue), opts.d(satKey, sat), .5),
+            Colors.white,
+          ]),
+        ]));
+  }
+
+  Widget bgImageCard() {
+    final image = opts.barBgImage;
+    return card(
+      Icons.photo_library,
+      const Color(0xFFEC4899),
+      'صورة خلفية الشريط',
+      image.isEmpty ? 'اختر صورة من تلفونك' : 'الصورة شغالة، الشفافية والتعتيم بيتحكموا فيها',
+      trailing: image.isEmpty
+          ? null
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.file(File(image),
+                  width: 52, height: 40, fit: BoxFit.cover)),
+      child: Row(children: [
+        Expanded(
+          child: FilledButton.icon(
+            icon: const Icon(Icons.image),
+            label: Text(image.isEmpty ? 'اختيار صورة' : 'تغيير الصورة'),
+            onPressed: () async {
+              final path =
+                  await designChannel.invokeMethod<String>('pickImage');
+              if (path != null) await opts.set('bgImage', path);
+            },
+          ),
+        ),
+        if (image.isNotEmpty) ...[
+          const SizedBox(width: 10),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('إزالة'),
+            onPressed: () => opts.set('bgImage', ''),
+          ),
+        ],
+      ]),
+    );
+  }
+
   // Phone template, copied exactly from search_options.dart.
   Widget preview(BuildContext context) {
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
-    final alpha = (255 * (1 - opts.d('clear', .4))).round();
-    final barBg = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
     final barFg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
     Widget button(double top, double height, {required bool left}) =>
         Positioned(
@@ -437,11 +543,7 @@ class HomeSettingsPage extends StatelessWidget {
                       height: 56 * opts.d('searchSize', 1).clamp(.7, 1.5),
                       margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                       padding: const EdgeInsets.symmetric(horizontal: 18),
-                      decoration: BoxDecoration(
-                        color: opts.b('wire') ? Colors.transparent : barBg.withAlpha(alpha),
-                        borderRadius: BorderRadius.circular(opts.d('radius', 22)),
-                        border: Border.all(color: opts.b('wire') ? barFg : Colors.white24),
-                      ),
+                      decoration: barDecoration(),
                       child: Row(children: [
                         const Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.bold, fontSize: 24)),
                         const SizedBox(width: 12),
@@ -507,13 +609,29 @@ class HomeSettingsPage extends StatelessWidget {
                     slide(Icons.rounded_corner, const Color(0xFF3B82F6), 'استدارة الشريط',
                         'تدوير حواف شريط البحث', 'radius', 22, 0, 40,
                         (x) => '${x.round()}dp'),
-                    slide(Icons.palette, const Color(0xFFEC4899), 'لون الشريط',
-                        'درجة لون خلفية الشريط', 'bgHue', 0, 0, 360,
-                        (x) => '${x.round()}°'),
-                    slide(Icons.opacity, const Color(0xFFEC4899), 'تشبع اللون',
-                        'قوة لون الشريط', 'bgSat', 0, 0, 1, percent),
-                    slide(Icons.light_mode, const Color(0xFFF59E0B), 'إضاءة اللون',
-                        'فاتح ولا غامق', 'bgLight', 0, 0, 1, percent),
+                    pick(Icons.format_color_fill, const Color(0xFFEC4899),
+                        'خلفية الشريط', 'لون ولا مدرج ولا صورة من التلفون',
+                        barBgModes, opts.barBgMode,
+                        (i) => opts.set('bgMode', i)),
+                    if (opts.barBgMode == 0)
+                      palette('لون الشريط', 'bgHue', 'bgSat', 'bgLight', 0, 0, 0),
+                    if (opts.barBgMode == 1) ...[
+                      palette('اللون الأول', 'bgHue', 'bgSat', 'bgLight', 260, .7, .35),
+                      palette('اللون الأوسط المتراكب', 'bgHue3', 'bgSat3', 'bgLight3', 320, .7, .45),
+                      palette('اللون الأخير', 'bgHue2', 'bgSat2', 'bgLight2', 190, .7, .4),
+                      pick(Icons.swap_horiz, const Color(0xFF8B2CF5),
+                          'اتجاه التدرج', 'المدرج ماشي على وين',
+                          barAngles, opts.n('bgAngle', 0).clamp(0, 3),
+                          (i) => opts.set('bgAngle', i)),
+                      slide(Icons.blur_on, const Color(0xFF8B2CF5), 'نقطة المزج',
+                          'اللون الأوسط يظهر وين', 'bgMix', .5, .15, .85, percent),
+                    ],
+                    if (opts.barBgMode == 2) ...[
+                      bgImageCard(),
+                      slide(Icons.contrast, const Color(0xFF64748B), 'تعتيم الصورة',
+                          'طبقة سوداء فوق الصورة عشان الكتابة تبان',
+                          'bgDim', .25, 0, .8, percent),
+                    ],
                     slide(Icons.invert_colors, const Color(0xFF64748B), 'الشفافية',
                         'شفافية خلفية الشريط', 'clear', .4, 0, 1, percent),
                     slide(Icons.format_color_text, const Color(0xFF22C55E), 'لون النص',
@@ -521,12 +639,6 @@ class HomeSettingsPage extends StatelessWidget {
                         (x) => '${x.round()}°'),
                     slide(Icons.text_fields, const Color(0xFF22C55E), 'حجم النص',
                         'حجم كتابة البحث', 'textSize', 1, .7, 1.4, percent),
-                    toggle(Icons.gradient, const Color(0xFF8B2CF5), 'تدرج لوني',
-                        'خلفية الشريط متدرجة بلونين', 'bgGrad'),
-                    if (opts.b('bgGrad'))
-                      slide(Icons.palette, const Color(0xFF8B2CF5), 'اللون التاني',
-                          'درجة اللون التاني في التدرج', 'bgHue2', 190, 0, 360,
-                          (x) => '${x.round()}°'),
                     toggle(Icons.border_outer, const Color(0xFF64748B), 'إطار بس',
                         'بدون خلفية، حدود بس', 'wire'),
                     toggle(Icons.layers, const Color(0xFF1F2937), 'ظل الشريط',
