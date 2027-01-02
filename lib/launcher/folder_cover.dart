@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'config.dart';
 import 'home_options.dart';
@@ -20,15 +21,38 @@ class FolderCover extends StatelessWidget {
   final double height;
   final Widget? apps;
 
-  Color get c1 => hueColor(opts.d('fCoverHue', 280), opts.d('fCoverSat', .8), opts.d('fCoverLight', .55));
-  Color get c2 => hueColor(opts.d('fCover2Hue', 330), opts.d('fCover2Sat', .85), opts.d('fCover2Light', .55));
+  // Colour by time of day: warm morning, bright noon, violet night.
+  double get timeHue {
+    final now = DateTime.now();
+    final h = now.hour + now.minute / 60;
+    return switch (h) {
+      < 5 => 260,
+      < 8 => 25,
+      < 12 => 45,
+      < 16 => 200,
+      < 19 => 15,
+      < 22 => 300,
+      _ => 260,
+    };
+  }
+
+  Color get c1 => opts.b('fTimeColor')
+      ? hueColor(timeHue, .8, .55)
+      : hueColor(opts.d('fCoverHue', 280), opts.d('fCoverSat', .8), opts.d('fCoverLight', .55));
+  Color get c2 => opts.b('fTimeColor')
+      ? hueColor(timeHue + 50, .85, .5)
+      : hueColor(opts.d('fCover2Hue', 330), opts.d('fCover2Sat', .85), opts.d('fCover2Light', .55));
   Color get ink => hueColor(opts.d('fCoverInkHue', 0), opts.d('fCoverInkSat', 0), opts.d('fCoverInkLight', 1));
 
   BoxDecoration get back => BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: opts.b('fCoverGrad', true) ? [c1, c2] : [c1, c1],
+          colors: opts.b('fGlass')
+              ? [Colors.white.withAlpha(45), Colors.white.withAlpha(18)]
+              : opts.b('fCoverGrad', true)
+                  ? [c1, c2]
+                  : [c1, c1],
         ),
       );
 
@@ -79,11 +103,12 @@ class FolderCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mode = opts.n('fCoverMode', 0);
-    if (mode == 0) return apps ?? const SizedBox();
+    if (mode == 0 && !opts.b('fGlass')) return apps ?? const SizedBox();
     final s = min(width, height);
     return LiveFx(builder: (t) {
       final now = DateTime.now();
       final face = switch (mode) {
+        0 => apps ?? const SizedBox(),
         1 => const SizedBox(),
         2 => clockDigital(now, s),
         3 => clockAnalog(now, s),
@@ -118,11 +143,19 @@ class FolderCover extends StatelessWidget {
             ),
           ),
       };
-      return Container(
+      final body = Container(
         width: width,
         height: height,
         decoration: back,
         child: face,
+      );
+      if (!opts.b('fGlass')) return body;
+      // Frosted glass: whatever is behind the folder shows through, blurred.
+      return ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: body,
+        ),
       );
     });
   }
@@ -165,8 +198,10 @@ class FolderCover extends StatelessWidget {
     if (path.isEmpty) {
       return Center(child: Icon(Icons.photo_library, size: min(width, height) * .4, color: ink));
     }
+    // A GIF picked here animates by itself; a still photo slowly zooms.
+    final isGif = path.toLowerCase().endsWith('.gif');
     return Transform.scale(
-      scale: 1.05 + .12 * t,
+      scale: isGif ? 1 : 1.05 + .12 * t,
       child: Image.file(File(path), width: width, height: height, fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => Icon(Icons.broken_image, color: ink)),
     );
