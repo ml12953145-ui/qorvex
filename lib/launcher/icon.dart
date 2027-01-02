@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../core.dart';
 import 'config.dart';
 import 'home_options.dart';
 
@@ -384,6 +385,53 @@ class AppearanceSettingsPage extends StatelessWidget {
           ),
       ]);
 
+  // External icon packs installed on the phone, from the native side.
+  Widget iconPacks(BuildContext context) => FutureBuilder<List>(
+        future: designChannel.invokeListMethod('iconPacks'),
+        builder: (context, snap) {
+          if (!snap.hasData) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('بفتش عن حزم الأيقونات…',
+                  style: TextStyle(color: Colors.white54)),
+            );
+          }
+          final packs = snap.data!;
+          Future<void> pick(String pkg) async {
+            await designChannel.invokeMethod(
+                'setIconPack', pkg.isEmpty ? null : pkg);
+            await launcher.change(() => launcher.iconPack = pkg);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('اتطبقت الحزمة، اقفل QORVEX وافتحو عشان تتحدث الأيقونات')));
+            }
+          }
+
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  ChoiceChip(
+                      label: const Text('الأصلية'),
+                      selected: launcher.iconPack.isEmpty,
+                      onSelected: (_) => pick('')),
+                  for (final p in packs)
+                    ChoiceChip(
+                        label: Text(p['name'] as String),
+                        selected: launcher.iconPack == p['package'],
+                        onSelected: (_) => pick(p['package'] as String)),
+                ]),
+                if (packs.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                        'ما في حزمة أيقونات مثبتة. نزّل أي Icon Pack من المتجر وحتظهر هنا.',
+                        style: TextStyle(color: Colors.white54)),
+                  ),
+              ]);
+        },
+      );
+
   // Phone template preview, same size as the other templates.
   Widget phonePreview() {
     Widget sample(int i, {bool label = true}) {
@@ -496,6 +544,8 @@ class AppearanceSettingsPage extends StatelessWidget {
               ListView(
                 padding: const EdgeInsets.fromLTRB(12, 452, 12, 24),
                 children: [
+                  title('حزمة أيقونات خارجية'),
+                  iconPacks(context),
                   title('نمط الأيقونات'),
                   chips(iconStyles, launcher.iconStyle,
                       (i) => launcher.change(() => launcher.iconStyle = i)),
