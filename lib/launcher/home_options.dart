@@ -15,6 +15,7 @@ const indicators = ['لا شيء', 'خط', 'نقاط', 'أرقام'];
 const wallMoves = ['ثابتة', 'انزلاق حي', 'تنفس لوني', 'موجة قطبية', 'غبار نجمي'];
 const zoomModes = ['بدون', 'تكبير', 'تصغير', 'نبضة قلب', 'دوران خفيف', 'تلاشي', 'موجة تكبير'];
 const glowModes = ['ثابت', 'نابض', 'قوس قزح', 'بلون الرمز', 'موجة صفوف'];
+const swipeDirs = ['من الأسفل', 'من الأعلى', 'الاثنين معاً'];
 const barPresets = [(0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (228.0, .65, .22), (262.0, .55, .32), (338.0, .6, .3), (160.0, .65, .18)];
 
 Color hueColor(double hue, [double sat = .7, double light = .5]) =>
@@ -43,6 +44,8 @@ class HomeOptions extends ChangeNotifier {
 
   int get columns => n('cols', 4).clamp(1, 10);
   int get rows => n('rows', 5).clamp(1, 10);
+  bool get swipeDrawer => b('swipeDrawer', true);
+  int get swipeDir => n('swipeDir', 2).clamp(0, 2);
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
@@ -50,6 +53,7 @@ class HomeOptions extends ChangeNotifier {
       v = jsonDecode(p.getString('homeopts') ?? '{}');
     } catch (_) {}
     v.remove('homeEmpty');
+    v['searchPlace'] = 5;
     notifyListeners();
   }
 
@@ -347,37 +351,56 @@ class HomeSettingsPage extends StatelessWidget {
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
     return Center(
       child: SizedBox(
-        width: 180,
-        height: 360,
+        width: 150,
+        height: 300,
         child: PhoneFrame(
           colors: const [Color(0xFF3B1D6E), Color(0xFF0B0B12)],
           child: LiveWallpaper(
-            child: GridView.builder(
-              padding: EdgeInsets.all(pad),
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: opts.columns),
-              itemCount: opts.columns * opts.rows,
-              itemBuilder: (_, i) {
-                final (icon, color, name) = sampleApps[i % sampleApps.length];
-                final s = 26 * opts.d('icon', 1).clamp(.7, 1.3);
-                return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Container(
-                    width: s,
-                    height: s,
-                    decoration: ShapeDecoration(
-                        shape: iconShape(s, BorderSide.none), color: color),
-                    child: Icon(icon, size: s * .55, color: Colors.white),
-                  ),
-                  if (opts.b('labelOn', true))
-                    Text(name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 8 * opts.d('label', 1).clamp(.6, 1.4))),
-                ]);
-              },
-            ),
+            child: Column(children: [
+              Expanded(
+                child: GridView.builder(
+                  padding: EdgeInsets.all(pad),
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: opts.columns),
+                  itemCount: opts.columns * opts.rows,
+                  itemBuilder: (_, i) {
+                    final (icon, color, name) = sampleApps[i % sampleApps.length];
+                    final s = 22 * opts.d('icon', 1).clamp(.7, 1.3);
+                    return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Container(
+                        width: s,
+                        height: s,
+                        decoration: ShapeDecoration(
+                            shape: iconShape(s, BorderSide.none), color: color),
+                        child: Icon(icon, size: s * .55, color: Colors.white),
+                      ),
+                      if (opts.b('labelOn', true))
+                        Text(name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 7 * opts.d('label', 1).clamp(.6, 1.4))),
+                    ]);
+                  },
+                ),
+              ),
+              Container(
+                margin: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: Colors.black.withAlpha(160),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: const Row(children: [
+                  Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.bold, fontSize: 13)),
+                  SizedBox(width: 6),
+                  Expanded(child: Text('البحث هنا...', style: TextStyle(color: Colors.white70, fontSize: 10))),
+                  Icon(Icons.mic, color: Colors.white, size: 14),
+                ]),
+              ),
+            ]),
           ),
         ),
       ),
@@ -390,53 +413,68 @@ class HomeSettingsPage extends StatelessWidget {
         body: ListenableBuilder(
           listenable: Listenable.merge([opts, launcher]),
           builder: (context, _) => SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-              children: [
-                preview(),
-                const SizedBox(height: 16),
-                pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
-                    'عدد الخانات في الصف الواحد، من 1 إلى 10',
-                    [for (var i = 1; i <= 10; i++) '$i'], opts.columns - 1,
-                    (i) => opts.set('cols', i + 1)),
-                pick(Icons.view_agenda, const Color(0xFF0EA5A4), 'صفوف الشبكة',
-                    'عدد الخانات في العمود الواحد، من 1 إلى 10',
-                    [for (var i = 1; i <= 10; i++) '$i'], opts.rows - 1,
-                    (i) => opts.set('rows', i + 1)),
-                toggle(Icons.grid_4x4, const Color(0xFF8B2CF5),
-                    'فرعية لتحديد المواقع',
-                    'تحريك الأيقونات والمجلدات والمصغرات بالمليمتر', 'subgrid', true),
-                slide(Icons.padding, const Color(0xFF64748B), 'الحشو',
-                    'المسافة حول شبكة الأيقونات', 'pad', 8, 0, 32,
-                    (x) => '${x.round()}dp'),
-                slide(Icons.apps, const Color(0xFFF97316), 'حجم الرمز',
-                    'تعديل حجم أيقونات التطبيقات', 'icon', 1, .7, 1.3, percent),
-                toggle(Icons.label, const Color(0xFF3B82F6), 'التسمية',
-                    'إظهار أسماء التطبيقات تحت الرموز', 'labelOn', true),
-                slide(Icons.text_fields, const Color(0xFF3B82F6), 'حجم التسمية',
-                    'تعديل حجم خط أسماء التطبيقات', 'label', 1, .6, 1.4, percent),
-                slide(Icons.widgets, const Color(0xFFEC4899), 'تدوير حواف المصغرات',
-                    'استدارة زوايا التطبيقات المصغرة', 'card', 22, 0, 32,
-                    (x) => '${x.round()}dp'),
-                pick(Icons.waves, const Color(0xFF22C55E), 'تأثير التمرير',
-                    'حركة الصفحات عند التمرير بينها',
-                    effects, opts.n('effect', 0), (i) => opts.set('effect', i)),
-                toggle(Icons.loop, const Color(0xFF0EA5A4), 'تمرير لا نهائي',
-                    'اسحب بين الصفحة الأولى والأخيرة', 'loop'),
-                pick(Icons.more_horiz, const Color(0xFF64748B), 'مؤشر رقم الصفحة',
-                    'علامة الصفحة الحالية', indicators, opts.n('dots', 2),
-                    (i) => opts.set('dots', i)),
-                toggle(Icons.new_releases, const Color(0xFFEF4444),
-                    'إضافة الاختصارات تلقائياً',
-                    'أي تطبيق جديد يظهر هنا، اقفلها يبقى في الدرج بس', 'auto'),
-                toggle(Icons.lock, const Color(0xFF1F2937), 'قفل سطح المكتب',
-                    'منع نقل أو حذف الرموز والمصغرات', 'lock'),
-                toggle(Icons.dashboard_customize, const Color(0xFF8B2CF5),
-                    'تداخل المصغرات', 'السماح للمصغرات بالتداخل', 'overlap'),
-                toggle(Icons.padding, const Color(0xFF0EA5A4), 'تداخل الحشو',
-                    'السماح بالتداخل مع حشو الشبكة', 'overlapPad'),
-              ],
-            ),
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                child: preview(),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                  children: [
+                    pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
+                        'عدد الخانات في الصف الواحد، من 1 إلى 10',
+                        [for (var i = 1; i <= 10; i++) '$i'], opts.columns - 1,
+                        (i) => opts.set('cols', i + 1)),
+                    pick(Icons.view_agenda, const Color(0xFF0EA5A4), 'صفوف الشبكة',
+                        'عدد الخانات في العمود الواحد، من 1 إلى 10',
+                        [for (var i = 1; i <= 10; i++) '$i'], opts.rows - 1,
+                        (i) => opts.set('rows', i + 1)),
+                    toggle(Icons.swipe_up, const Color(0xFF8B2CF5),
+                        'السحب لإظهار التطبيقات',
+                        'مافي زر درج، اسحب بس عشان تظهر كل التطبيقات',
+                        'swipeDrawer', true),
+                    if (opts.swipeDrawer)
+                      pick(Icons.swap_vert, const Color(0xFF8B2CF5), 'اتجاه السحب',
+                          'من وين تسحب عشان تظهر التطبيقات',
+                          swipeDirs, opts.swipeDir,
+                          (i) => opts.set('swipeDir', i)),
+                    toggle(Icons.grid_4x4, const Color(0xFF8B2CF5),
+                        'فرعية لتحديد المواقع',
+                        'تحريك الأيقونات والمجلدات والمصغرات بالمليمتر', 'subgrid', true),
+                    slide(Icons.padding, const Color(0xFF64748B), 'الحشو',
+                        'المسافة حول شبكة الأيقونات', 'pad', 8, 0, 32,
+                        (x) => '${x.round()}dp'),
+                    slide(Icons.apps, const Color(0xFFF97316), 'حجم الرمز',
+                        'تعديل حجم أيقونات التطبيقات', 'icon', 1, .7, 1.3, percent),
+                    toggle(Icons.label, const Color(0xFF3B82F6), 'التسمية',
+                        'إظهار أسماء التطبيقات تحت الرموز', 'labelOn', true),
+                    slide(Icons.text_fields, const Color(0xFF3B82F6), 'حجم التسمية',
+                        'تعديل حجم خط أسماء التطبيقات', 'label', 1, .6, 1.4, percent),
+                    slide(Icons.widgets, const Color(0xFFEC4899), 'تدوير حواف المصغرات',
+                        'استدارة زوايا التطبيقات المصغرة', 'card', 22, 0, 32,
+                        (x) => '${x.round()}dp'),
+                    pick(Icons.waves, const Color(0xFF22C55E), 'تأثير التمرير',
+                        'حركة الصفحات عند التمرير بينها',
+                        effects, opts.n('effect', 0), (i) => opts.set('effect', i)),
+                    toggle(Icons.loop, const Color(0xFF0EA5A4), 'تمرير لا نهائي',
+                        'اسحب بين الصفحة الأولى والأخيرة', 'loop'),
+                    pick(Icons.more_horiz, const Color(0xFF64748B), 'مؤشر رقم الصفحة',
+                        'علامة الصفحة الحالية', indicators, opts.n('dots', 2),
+                        (i) => opts.set('dots', i)),
+                    toggle(Icons.new_releases, const Color(0xFFEF4444),
+                        'إضافة الاختصارات تلقائياً',
+                        'أي تطبيق جديد يظهر هنا، اقفلها يبقى في الدرج بس', 'auto'),
+                    toggle(Icons.lock, const Color(0xFF1F2937), 'قفل سطح المكتب',
+                        'منع نقل أو حذف الرموز والمصغرات', 'lock'),
+                    toggle(Icons.dashboard_customize, const Color(0xFF8B2CF5),
+                        'تداخل المصغرات', 'السماح للمصغرات بالتداخل', 'overlap'),
+                    toggle(Icons.padding, const Color(0xFF0EA5A4), 'تداخل الحشو',
+                        'السماح بالتداخل مع حشو الشبكة', 'overlapPad'),
+                  ],
+                ),
+              ),
+            ]),
           ),
         ),
       );
