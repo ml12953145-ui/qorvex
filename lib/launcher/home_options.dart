@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core.dart';
 import 'config.dart';
 import 'icon.dart';
-import 'phone.dart';
 
 final opts = HomeOptions();
 
@@ -82,6 +81,7 @@ class SearchBox extends StatelessWidget {
     final angle = opts.n('bgAngle', 0);
     final mix = opts.d('bgMix', .5).clamp(.15, .85);
     return Container(
+      height: 54 * opts.d('searchSize', 1).clamp(.7, 1.5),
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
           color: wire || grad ? Colors.transparent : bg.withAlpha(alpha),
@@ -106,6 +106,7 @@ class SearchBox extends StatelessWidget {
             Uri.https('www.google.com', '/search', {'q': q}).toString()),
         decoration: InputDecoration(
           border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
           hintText: opts.b('hideHint') ? '' : 'البحث هنا...',
           hintStyle: TextStyle(color: fg.withAlpha(170)),
           prefixIcon: opts.b('hideLogo')
@@ -349,14 +350,30 @@ class HomeSettingsPage extends StatelessWidget {
 
   Widget preview() {
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
+    final alpha = (255 * (1 - opts.d('clear', .4))).round();
+    final barBg = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
+    final barFg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
     return Center(
-      child: SizedBox(
-        width: 150,
-        height: 300,
-        child: PhoneFrame(
-          colors: const [Color(0xFF3B1D6E), Color(0xFF0B0B12)],
+      child: Container(
+        width: 160,
+        height: 320,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          borderRadius: BorderRadius.circular(38),
+          border: Border.all(color: Colors.white38, width: 2),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(32),
           child: LiveWallpaper(
             child: Column(children: [
+              Container(
+                width: 52,
+                height: 16,
+                margin: const EdgeInsets.only(top: 6),
+                decoration: BoxDecoration(
+                    color: Colors.black, borderRadius: BorderRadius.circular(10)),
+              ),
               Expanded(
                 child: GridView.builder(
                   padding: EdgeInsets.all(pad),
@@ -386,18 +403,19 @@ class HomeSettingsPage extends StatelessWidget {
                 ),
               ),
               Container(
+                height: 30 * opts.d('searchSize', 1).clamp(.7, 1.5),
                 margin: const EdgeInsets.fromLTRB(8, 4, 8, 10),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  color: Colors.black.withAlpha(160),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white24),
+                  color: opts.b('wire') ? Colors.transparent : barBg.withAlpha(alpha),
+                  borderRadius: BorderRadius.circular(opts.d('radius', 22)),
+                  border: Border.all(color: opts.b('wire') ? barFg : Colors.white24),
                 ),
-                child: const Row(children: [
-                  Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.bold, fontSize: 13)),
-                  SizedBox(width: 6),
-                  Expanded(child: Text('البحث هنا...', style: TextStyle(color: Colors.white70, fontSize: 10))),
-                  Icon(Icons.mic, color: Colors.white, size: 14),
+                child: Row(children: [
+                  const Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text('البحث هنا...', style: TextStyle(color: barFg.withAlpha(180), fontSize: 10))),
+                  Icon(Icons.mic, color: barFg, size: 14),
                 ]),
               ),
             ]),
@@ -439,6 +457,42 @@ class HomeSettingsPage extends StatelessWidget {
                           'من وين تسحب عشان تظهر التطبيقات',
                           swipeDirs, opts.swipeDir,
                           (i) => opts.set('swipeDir', i)),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text('شريط البحث التحت',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    ),
+                    slide(Icons.height, const Color(0xFF3B82F6), 'حجم شريط البحث',
+                        'ارتفاع الشريط التحت', 'searchSize', 1, .7, 1.5, percent),
+                    slide(Icons.rounded_corner, const Color(0xFF3B82F6), 'استدارة الشريط',
+                        'تدوير حواف شريط البحث', 'radius', 22, 0, 40,
+                        (x) => '${x.round()}dp'),
+                    slide(Icons.palette, const Color(0xFFEC4899), 'لون الشريط',
+                        'درجة لون خلفية الشريط', 'bgHue', 0, 0, 360,
+                        (x) => '${x.round()}°'),
+                    slide(Icons.opacity, const Color(0xFFEC4899), 'تشبع اللون',
+                        'قوة لون الشريط', 'bgSat', 0, 0, 1, percent),
+                    slide(Icons.light_mode, const Color(0xFFF59E0B), 'إضاءة اللون',
+                        'فاتح ولا غامق', 'bgLight', 0, 0, 1, percent),
+                    slide(Icons.invert_colors, const Color(0xFF64748B), 'الشفافية',
+                        'شفافية خلفية الشريط', 'clear', .4, 0, 1, percent),
+                    slide(Icons.format_color_text, const Color(0xFF22C55E), 'لون النص',
+                        'درجة لون كتابة البحث', 'textHue', 0, 0, 360,
+                        (x) => '${x.round()}°'),
+                    slide(Icons.text_fields, const Color(0xFF22C55E), 'حجم النص',
+                        'حجم كتابة البحث', 'textSize', 1, .7, 1.4, percent),
+                    toggle(Icons.gradient, const Color(0xFF8B2CF5), 'تدرج لوني',
+                        'خلفية الشريط متدرجة بلونين', 'bgGrad'),
+                    if (opts.b('bgGrad'))
+                      slide(Icons.palette, const Color(0xFF8B2CF5), 'اللون التاني',
+                          'درجة اللون التاني في التدرج', 'bgHue2', 190, 0, 360,
+                          (x) => '${x.round()}°'),
+                    toggle(Icons.border_outer, const Color(0xFF64748B), 'إطار بس',
+                        'بدون خلفية، حدود بس', 'wire'),
+                    toggle(Icons.shadow, const Color(0xFF1F2937), 'ظل الشريط',
+                        'ظل تحت شريط البحث', 'shadow'),
+                    toggle(Icons.mic, const Color(0xFFEF4444), 'زر الصوت',
+                        'المايك في شريط البحث', 'voice', true),
                     toggle(Icons.grid_4x4, const Color(0xFF8B2CF5),
                         'فرعية لتحديد المواقع',
                         'تحريك الأيقونات والمجلدات والمصغرات بالمليمتر', 'subgrid', true),
@@ -464,7 +518,7 @@ class HomeSettingsPage extends StatelessWidget {
                         (i) => opts.set('dots', i)),
                     toggle(Icons.new_releases, const Color(0xFFEF4444),
                         'إضافة الاختصارات تلقائياً',
-                        'أي تطبيق جديد يظهر هنا، اقفلها يبقى في الدرج بس', 'auto'),
+                        'أي تطبيق جديد يظهر هنا', 'auto'),
                     toggle(Icons.lock, const Color(0xFF1F2937), 'قفل سطح المكتب',
                         'منع نقل أو حذف الرموز والمصغرات', 'lock'),
                     toggle(Icons.dashboard_customize, const Color(0xFF8B2CF5),
