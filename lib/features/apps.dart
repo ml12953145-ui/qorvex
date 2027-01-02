@@ -34,6 +34,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
   double offset = 0;
   int tab = 0;
   String? openName;
+  final unlocked = <String>{};
   String? message = 'جاري تحميل التطبيقات...';
   final searchFocus = FocusNode();
   final searchText = TextEditingController();
@@ -203,18 +204,31 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     }
   }
 
-  Widget appTile(Map a, {VoidCallback? before}) => tile(
-        icon(a, size),
-        a['name'] as String,
-        onTap: () {
-          before?.call();
-          open(a);
-        },
-        onLongPress: () {
-          before?.call();
-          menu(a);
-        },
-      );
+  Widget appTile(Map a, {VoidCallback? before}) {
+    final body = tile(
+      icon(a, size),
+      a['name'] as String,
+      onTap: () {
+        before?.call();
+        open(a);
+      },
+      onLongPress: () {
+        before?.call();
+        menu(a);
+      },
+    );
+    if (!opts.b('fSwallow')) return body;
+    // Drag an app onto a folder and the folder swallows it.
+    return LongPressDraggable<Map>(
+      data: a,
+      feedback: Material(
+        type: MaterialType.transparency,
+        child: Transform.scale(scale: 1.15, child: icon(a, size)),
+      ),
+      childWhenDragging: Opacity(opacity: .35, child: body),
+      child: body,
+    );
+  }
 
   Widget folderTile(String name, {double? width, double? height}) {
     final raw = opts.v['cover:$name'] as String?;
@@ -252,6 +266,11 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         return Image.file(File(cover),
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const Icon(Icons.folder));
+      }
+      if (opts.b('fSmartFace') && inside.isNotEmpty) {
+        final best = [...inside]
+          ..sort((a, b) => useScore(b).compareTo(useScore(a)));
+        return Center(child: icon(best.first, s * .72));
       }
       if (look == 6) {
         final big = (min(w, h) - 30) / 2;
@@ -325,57 +344,151 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       );
     }
 
-    return tile(
-      Stack(clipBehavior: Clip.none, children: [
-        Container(
-          width: w,
-          height: h,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(r),
-              topRight: Radius.circular(shape == 7 && look != 6 ? s * .08 : r),
-              bottomLeft: Radius.circular(r),
-              bottomRight: Radius.circular(r),
-            ),
-            border: opts.b('fOutline')
-                ? Border.all(
-                    color: hueColor(opts.d('fAccentHue', 280), .9, .65),
-                    width: 2)
-                : null,
-            boxShadow: [
-              if (opts.b('fShadow', true))
-                const BoxShadow(
-                    color: Colors.black54, blurRadius: 10, offset: Offset(0, 5)),
-            ],
+    final notifCount = inside
+        .where((a) =>
+            (launcher.uses[a['package']] ?? const [0, 0, 0, 0])[
+                DateTime.now().hour ~/ 6] >
+            0)
+        .length;
+    Widget picture = Stack(clipBehavior: Clip.none, children: [
+      Container(
+        width: w,
+        height: h,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(r),
+            topRight: Radius.circular(shape == 7 && look != 6 ? s * .08 : r),
+            bottomLeft: Radius.circular(r),
+            bottomRight: Radius.circular(r),
           ),
-          child: FolderCover(width: w, height: h, apps: body()),
+          border: opts.b('fOutline')
+              ? Border.all(
+                  color: hueColor(opts.d('fAccentHue', 280), .9, .65),
+                  width: 2)
+              : null,
+          boxShadow: [
+            if (opts.b('fShadow', true))
+              const BoxShadow(
+                  color: Colors.black54, blurRadius: 10, offset: Offset(0, 5)),
+          ],
         ),
-        if (opts.b('fBadge', true))
-          Positioned(
-            top: -6,
-            right: -6,
-            child: CircleAvatar(
+        child: FolderCover(width: w, height: h, apps: body()),
+      ),
+      if (opts.b('fBadge', true))
+        Positioned(
+          top: -6,
+          right: -6,
+          child: CircleAvatar(
+            radius: 11,
+            backgroundColor: hueColor(opts.d('fAccentHue', 280), .9, .55),
+            child: Text('${inside.length}',
+                style: const TextStyle(fontSize: 11, color: Colors.white)),
+          ),
+        ),
+      if (opts.b('fNotif') && notifCount > 0)
+        Positioned(
+          top: -6,
+          left: -6,
+          child: CircleAvatar(
+            radius: 11,
+            backgroundColor: Colors.red,
+            child: Text('$notifCount',
+                style: const TextStyle(fontSize: 11, color: Colors.white)),
+          ),
+        ),
+      if (locked || opts.b('fLock'))
+        const Positioned(
+          bottom: -6,
+          right: -6,
+          child: CircleAvatar(
               radius: 11,
-              backgroundColor: hueColor(opts.d('fAccentHue', 280), .9, .55),
-              child: Text('${inside.length}',
-                  style: const TextStyle(fontSize: 11, color: Colors.white)),
-            ),
-          ),
-        if (locked || opts.b('fLock'))
-          const Positioned(
-            bottom: -6,
-            right: -6,
-            child: CircleAvatar(
-                radius: 11,
-                backgroundColor: Colors.black87,
-                child: Icon(Icons.lock, size: 12, color: Colors.white)),
-          ),
-      ]),
+              backgroundColor: Colors.black87,
+              child: Icon(Icons.lock, size: 12, color: Colors.white)),
+        ),
+    ]);
+    if (opts.b('fLiveSize')) {
+      picture = Transform.scale(
+        scale: .85 + min(inside.length, 12) / 12 * .3,
+        child: picture,
+      );
+    }
+    if (opts.b('fTilt')) {
+      picture = Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, .0012)
+          ..rotateX(sin(offset / 180) * .18)
+          ..rotateY(cos(offset / 220) * .12),
+        child: picture,
+      );
+    }
+    Widget whole = tile(
+      picture,
       name,
       onTap: () => openFolder(name),
-      onLongPress: () => folderMenu(name),
+      onLongPress: () => opts.b('fPeek') ? peekFolder(name) : folderMenu(name),
+    );
+    if (opts.b('fWave')) {
+      final power = opts.d('fWavePower', 6).clamp(0.0, 14.0);
+      whole = LiveFx(builder: (t) => Transform.translate(
+            offset: Offset(0, sin(t * pi * 2) * power),
+            child: Transform.rotate(
+                angle: sin(t * pi * 2) * .02, child: whole),
+          ));
+    }
+    if (!opts.b('fSwallow')) return whole;
+    return DragTarget<Map>(
+      onAcceptWithDetails: (d) {
+        final id = d.data['package'] as String;
+        change(() {
+          for (final l in folders.values) {
+            l.remove(id);
+          }
+          folders.removeWhere((k, l) => k != name && l.isEmpty);
+          (folders[name] ??= []).add(id);
+        });
+      },
+      builder: (_, candidate, __) => Transform.scale(
+        scale: candidate.isEmpty ? 1 : 1.18,
+        child: whole,
+      ),
+    );
+  }
+
+  void peekFolder(String name) {
+    showDialog(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(name),
+        content: SizedBox(
+          width: 300,
+          height: 300,
+          child: GridView(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3, mainAxisExtent: 96),
+            children: [
+              for (final a in byIds(folders[name] ?? []))
+                appTile(a, before: () => Navigator.pop(c)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () {
+                Navigator.pop(c);
+                folderMenu(name);
+              },
+              child: const Text('خيارات المجلد')),
+          FilledButton(
+              onPressed: () {
+                Navigator.pop(c);
+                openFolder(name);
+              },
+              child: const Text('فتح')),
+        ],
+      ),
     );
   }
 
@@ -576,15 +689,20 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       }
     }
     final totalRows = max(r + 1, hasFolder ? folderRow + spanR : 0);
+    // Free millimetre offset: 1mm is about 6.3dp, clamped to the screen.
+    final mmLeft = (folderCol * cellW + opts.d('fMmX', 0) * 6.3)
+        .clamp(0.0, max(0.0, screenW - spanC * cellW));
+    final mmTop = (folderRow * rowH + opts.d('fMmY', 0) * 6.3)
+        .clamp(0.0, max(0.0, (totalRows - spanR) * rowH));
 
     final board = SizedBox(
       height: totalRows * rowH,
-      child: Stack(children: [
+      child: Stack(clipBehavior: Clip.none, children: [
         ...placed,
         if (hasFolder)
           Positioned(
-            left: folderCol * cellW,
-            top: folderRow * rowH,
+            left: mmLeft,
+            top: mmTop,
             width: spanC * cellW,
             height: spanR * rowH,
             child: Column(
@@ -608,7 +726,8 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             opts.b('drawerSwipeSearch', true)) {
           searchFocus.requestFocus();
         }
-        if (opts.b('drawerFollow') && n is ScrollUpdateNotification) {
+        if ((opts.b('drawerFollow') || opts.b('fTilt')) &&
+            n is ScrollUpdateNotification) {
           setState(() => offset = n.metrics.pixels);
         }
         return false;
@@ -813,7 +932,9 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
 
   Future<void> openFolder(String name) async {
     final pin = opts.v['fPin:$name'] as String? ?? '';
-    if (pin.isNotEmpty) {
+    final needPin =
+        pin.isNotEmpty && (opts.b('fSmartLock') || !unlocked.contains(name));
+    if (needPin) {
       final entered = await askName(context, '', 'الرقم السري للمجلد');
       if (!mounted) return;
       if (entered != pin) {
@@ -821,6 +942,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
             const SnackBar(content: Text('الرقم السري غلط')));
         return;
       }
+      unlocked.add(name);
     }
     final anim = opts.n('fAnim', 1);
     setState(() => openName = name);
@@ -1125,8 +1247,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
-  // Living drawer background: slides, breathes, polar wave or star dust,
-  // and shifts with scrolling when apps follow the background.
   Widget livingBackground(Widget child) {
     if (!opts.b('drawerWall') && !opts.b('drawerFollow')) {
       final tint = hueColor(opts.d('drawerHue', 260), opts.d('drawerSat', .5),
