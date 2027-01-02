@@ -1,32 +1,12 @@
 import 'package:flutter/material.dart';
+import 'config.dart';
+import 'wallpaper.dart';
 
-/// All launcher options in one place.
-class Opts extends ChangeNotifier {
-  final Map<String, Object?> _v = {};
+const _swipeDirs = ['لفوق', 'لتحت', 'لليمين', 'لليسار'];
+const _effects = ['عادي', 'تلاشي', 'تكبير', 'دوران', 'مكعب'];
+const _indicators = ['بدون', 'نقاط', 'خط', 'أرقام'];
 
-  double d(String k, double def) => (_v[k] as num?)?.toDouble() ?? def;
-  bool b(String k, [bool def = false]) => _v[k] as bool? ?? def;
-  int n(String k, int def) => (_v[k] as num?)?.toInt() ?? def;
-
-  void set(String k, Object? value) {
-    _v[k] = value;
-    notifyListeners();
-  }
-
-  int get columns => n('cols', 4).clamp(1, 10);
-  int get rows => n('rows', 5).clamp(1, 10);
-  bool get swipeDrawer => b('swipeDrawer', true);
-  int get swipeDir => n('swipeDir', 0);
-}
-
-final opts = Opts();
-final launcher = ChangeNotifier();
-
-const swipeDirs = ['لفوق', 'لتحت', 'لليمين', 'لليسار'];
-const effects = ['عادي', 'تلاشي', 'تكبير', 'دوران', 'مكعب'];
-const indicators = ['بدون', 'نقاط', 'خط', 'أرقام'];
-
-const sampleApps = <(IconData, Color, String)>[
+const _sampleApps = <(IconData, Color, String)>[
   (Icons.chat, Color(0xFF25D366), 'واتساب'),
   (Icons.facebook, Color(0xFF1877F2), 'فيسبوك'),
   (Icons.play_arrow, Color(0xFFFF0000), 'يوتيوب'),
@@ -41,31 +21,12 @@ const sampleApps = <(IconData, Color, String)>[
   (Icons.shopping_bag, Color(0xFF30D158), 'المتجر'),
 ];
 
-Color hueColor(double h, double s, double l) =>
+Color _hueColor(double h, double s, double l) =>
     HSLColor.fromAHSL(1, h % 360, s.clamp(0, 1), l.clamp(0, 1)).toColor();
 
-ShapeBorder iconShape(double size, BorderSide side) => RoundedRectangleBorder(
+ShapeBorder _iconShape(double size) => RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(size * .28),
-      side: side,
     );
-
-/// Wallpaper behind the preview phone.
-class LiveWallpaper extends StatelessWidget {
-  final Widget child;
-  const LiveWallpaper({super.key, required this.child});
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF2A1650), Color(0xFF0B0620)],
-          ),
-        ),
-        child: child,
-      );
-}
 
 /// The search bar used on the home screen.
 class SearchBox extends StatelessWidget {
@@ -77,8 +38,8 @@ class SearchBox extends StatelessWidget {
         listenable: opts,
         builder: (context, _) {
           final alpha = (255 * (1 - opts.d('clear', .4))).round();
-          final bg = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
-          final fg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
+          final bg = _hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
+          final fg = _hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
           return GestureDetector(
             onTap: onTap,
             child: Container(
@@ -194,8 +155,8 @@ class HomeSettingsPage extends StatelessWidget {
   Widget preview() {
     final pad = opts.d('pad', 8).clamp(0.0, 32.0) * 2.4;
     final alpha = (255 * (1 - opts.d('clear', .4))).round();
-    final barBg = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
-    final barFg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
+    final barBg = _hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
+    final barFg = _hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
     Widget button(double top, double height, {required bool left}) => Positioned(
         top: top,
         left: left ? 0 : null,
@@ -242,14 +203,13 @@ class HomeSettingsPage extends StatelessWidget {
                             SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: opts.columns),
                         itemCount: opts.columns * opts.rows,
                         itemBuilder: (_, i) {
-                          final (icon, color, name) = sampleApps[i % sampleApps.length];
+                          final (icon, color, name) = _sampleApps[i % _sampleApps.length];
                           final s = 53 * opts.d('icon', 1).clamp(.7, 1.3);
                           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                             Container(
                               width: s,
                               height: s,
-                              decoration:
-                                  ShapeDecoration(shape: iconShape(s, BorderSide.none), color: color),
+                              decoration: ShapeDecoration(shape: _iconShape(s), color: color),
                               child: Icon(icon, size: s * .55, color: Colors.white),
                             ),
                             if (opts.b('labelOn', true))
@@ -320,7 +280,7 @@ class HomeSettingsPage extends StatelessWidget {
                           'مافي زر درج، اسحب بس عشان تظهر كل التطبيقات', 'swipeDrawer', true),
                       if (opts.swipeDrawer)
                         pick(Icons.swap_vert, const Color(0xFF8B2CF5), 'اتجاه السحب',
-                            'من وين تسحب عشان تظهر التطبيقات', swipeDirs, opts.swipeDir,
+                            'من وين تسحب عشان تظهر التطبيقات', _swipeDirs, opts.swipeDir,
                             (i) => opts.set('swipeDir', i)),
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 8),
@@ -369,12 +329,12 @@ class HomeSettingsPage extends StatelessWidget {
                           'استدارة زوايا التطبيقات المصغرة', 'card', 22, 0, 32,
                           (x) => '${x.round()}dp'),
                       pick(Icons.waves, const Color(0xFF22C55E), 'تأثير التمرير',
-                          'حركة الصفحات عند التمرير بينها', effects, opts.n('effect', 0),
+                          'حركة الصفحات عند التمرير بينها', _effects, opts.n('effect', 0),
                           (i) => opts.set('effect', i)),
                       toggle(Icons.loop, const Color(0xFF0EA5A4), 'تمرير لا نهائي',
                           'اسحب بين الصفحة الأولى والأخيرة', 'loop'),
                       pick(Icons.more_horiz, const Color(0xFF64748B), 'مؤشر رقم الصفحة',
-                          'علامة الصفحة الحالية', indicators, opts.n('dots', 2),
+                          'علامة الصفحة الحالية', _indicators, opts.n('dots', 2),
                           (i) => opts.set('dots', i)),
                       toggle(Icons.new_releases, const Color(0xFFEF4444),
                           'إضافة الاختصارات تلقائياً', 'أي تطبيق جديد يظهر هنا', 'auto'),
