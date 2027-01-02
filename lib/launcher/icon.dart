@@ -11,12 +11,23 @@ ShapeBorder iconShape(double s, BorderSide side) {
   BorderRadius r(double f) => BorderRadius.circular(s * f);
   return switch (launcher.shape) {
     1 => CircleBorder(side: side),
+    2 => RoundedRectangleBorder(side: side, borderRadius: r(0.3)),
     3 => RoundedRectangleBorder(side: side, borderRadius: r(0.04)),
     4 => BeveledRectangleBorder(side: side, borderRadius: r(0.28)),
     5 => ContinuousRectangleBorder(side: side, borderRadius: r(0.7)),
     6 => RoundedRectangleBorder(side: side, borderRadius: r(launcher.radius)),
     _ => RoundedRectangleBorder(side: side, borderRadius: r(0.3)),
   };
+}
+
+// Applies the chosen icon shape. This is what the preview was missing:
+// it only applied the style, so the shape never showed.
+Widget shapedIcon(Widget child, double s) {
+  if (launcher.shape == 0) return SizedBox(width: s, height: s, child: child);
+  return ClipPath(
+    clipper: ShapeBorderClipper(shape: iconShape(s, BorderSide.none)),
+    child: SizedBox(width: s, height: s, child: child),
+  );
 }
 
 BorderRadius _blob(double s, int seed) {
@@ -50,7 +61,11 @@ const _monoWhite = ColorFilter.matrix([
 ]);
 
 /// The strong studio look, shared by real icons and studio samples.
-Widget styledIcon(Widget child, double s, int style, int seed) {
+/// The chosen shape is applied on top of every style.
+Widget styledIcon(Widget child, double s, int style, int seed) =>
+    shapedIcon(_styledIcon(child, s, style, seed), s);
+
+Widget _styledIcon(Widget child, double s, int style, int seed) {
   if (style == 0) return SizedBox(width: s, height: s, child: child);
   final r = BorderRadius.circular(s * .28);
   Widget clipped(BorderRadius radius) =>
@@ -294,6 +309,88 @@ class AppearanceSettingsPage extends StatelessWidget {
           ),
       ]);
 
+  // Phone template preview: every change below shows here live.
+  Widget phonePreview() => Center(
+        child: Container(
+          width: 300,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(40),
+            border: Border.all(color: Colors.white24, width: 2),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(32),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [Color(0xFF2B3A7A), Color(0xFF101328)],
+                ),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Row(children: [
+                  Text('9:41', style: TextStyle(fontSize: 12)),
+                  Spacer(),
+                  Icon(Icons.signal_cellular_alt, size: 14),
+                  SizedBox(width: 4),
+                  Icon(Icons.wifi, size: 14),
+                  SizedBox(width: 4),
+                  Icon(Icons.battery_full, size: 16),
+                ]),
+                const SizedBox(height: 22),
+                GridView.count(
+                  crossAxisCount: 4,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 14,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: .72,
+                  children: [
+                    for (final (i, (icon, color, name)) in samples.indexed)
+                      Column(mainAxisSize: MainAxisSize.min, children: [
+                        styledSample(icon, color, launcher.size,
+                            launcher.iconStyle, i),
+                        if (launcher.labels)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Text(name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: launcher.labelSize,
+                                    fontWeight: switch (launcher.font) {
+                                      1 => FontWeight.bold,
+                                      2 => FontWeight.w300,
+                                      _ => FontWeight.normal,
+                                    })),
+                          ),
+                      ]),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withAlpha(140),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: const Row(children: [
+                    Icon(Icons.search, size: 18, color: Colors.white70),
+                    SizedBox(width: 8),
+                    Text('بحث', style: TextStyle(color: Colors.white70)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('الشكل والمظهر')),
@@ -303,37 +400,7 @@ class AppearanceSettingsPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF14141D),
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 18,
-                    runSpacing: 16,
-                    children: [
-                      for (final (i, (icon, color, name)) in samples.indexed)
-                        Column(mainAxisSize: MainAxisSize.min, children: [
-                          styledSample(icon, color, launcher.size,
-                              launcher.iconStyle, i),
-                          if (launcher.labels)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(name,
-                                  style: TextStyle(
-                                      fontSize: launcher.labelSize,
-                                      fontWeight: switch (launcher.font) {
-                                        1 => FontWeight.bold,
-                                        2 => FontWeight.w300,
-                                        _ => FontWeight.normal,
-                                      })),
-                            ),
-                        ]),
-                    ],
-                  ),
-                ),
+                phonePreview(),
                 title('نمط الأيقونات'),
                 chips(iconStyles, launcher.iconStyle,
                     (i) => launcher.change(() => launcher.iconStyle = i)),
