@@ -218,7 +218,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       },
     );
     if (!opts.b('fSwallow')) return body;
-    // Drag an app onto a folder and the folder swallows it.
     return LongPressDraggable<Map>(
       data: a,
       feedback: Material(
@@ -689,11 +688,12 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
       }
     }
     final totalRows = max(r + 1, hasFolder ? folderRow + spanR : 0);
-    // Free millimetre offset: 1mm is about 6.3dp, clamped to the screen.
-    final mmLeft = (folderCol * cellW + opts.d('fMmX', 0) * 6.3)
-        .clamp(0.0, max(0.0, screenW - spanC * cellW));
-    final mmTop = (folderRow * rowH + opts.d('fMmY', 0) * 6.3)
-        .clamp(0.0, max(0.0, (totalRows - spanR) * rowH));
+    final double mmLeft = (folderCol * cellW + opts.d('fMmX', 0) * 6.3)
+        .clamp(0.0, max(0.0, screenW - spanC * cellW))
+        .toDouble();
+    final double mmTop = (folderRow * rowH + opts.d('fMmY', 0) * 6.3)
+        .clamp(0.0, max(0.0, (totalRows - spanR) * rowH))
+        .toDouble();
 
     final board = SizedBox(
       height: totalRows * rowH,
