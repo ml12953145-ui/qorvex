@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../core.dart';
 import '../launcher/menu_settings.dart';
 import '../data/store.dart';
+import '../launcher/apps_options.dart';
 import '../launcher/config.dart';
 import '../launcher/folder_cover.dart';
 import '../launcher/home_options.dart';
@@ -141,6 +142,15 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     });
   }
 
+  TextStyle labelStyle([double extra = 0]) => TextStyle(
+        fontSize: launcher.labelSize + extra,
+        fontFamily: fontFamily(launcher.font),
+        fontWeight:
+            launcher.labelBold ? FontWeight.bold : FontWeight.normal,
+        color: hueColor(opts.d('drawerLabelHue', 0),
+            opts.d('drawerLabelSat', 0), opts.d('drawerLabelLight', 1)),
+      );
+
   Widget tile(Widget picture, String name,
           {required VoidCallback onTap, required VoidCallback onLongPress}) =>
       InkWell(
@@ -157,11 +167,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                   textDirection: RegExp(r'^[A-Za-z0-9]').hasMatch(name)
                       ? TextDirection.ltr
                       : TextDirection.rtl,
-                  style: TextStyle(
-                      fontSize: launcher.labelSize,
-                      color: hueColor(opts.d('drawerLabelHue', 0),
-                          opts.d('drawerLabelSat', 0),
-                          opts.d('drawerLabelLight', 1)))),
+                  style: labelStyle()),
             ),
         ]),
       );
@@ -402,7 +408,58 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     return Opacity(opacity: i > 3 ? .55 : .85, child: cell);
   }
 
+  Widget listDrawer(List<Object> items, List<String> folderNames) {
+    final all = <Object>[...folderNames, ...items];
+    return ListView.builder(
+      controller: scroll,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      itemCount: all.length,
+      itemBuilder: (_, i) {
+        final it = all[i];
+        if (it is Map) {
+          return Padding(
+            padding: EdgeInsets.symmetric(vertical: 6 + launcher.gapY / 2),
+            child: Row(children: [
+              GestureDetector(
+                onTap: () => open(it),
+                onLongPress: () => menu(it),
+                child: icon(it, size),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: InkWell(
+                  onTap: () => open(it),
+                  onLongPress: () => menu(it),
+                  child: Text(it['name'] as String,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle(3)),
+                ),
+              ),
+            ]),
+          );
+        }
+        if (it == 'settings') {
+          return ListTile(
+            leading: settingsTile(
+                () => openSettings(context, widget.store), size,
+                label: false),
+            title: const Text('الإعدادات'),
+            onTap: () => openSettings(context, widget.store),
+          );
+        }
+        return ListTile(
+          leading: const Icon(Icons.folder, size: 40),
+          title: Text(it as String),
+          onTap: () => openFolder(it),
+          onLongPress: () => folderMenu(it),
+        );
+      },
+    );
+  }
+
   Widget drawer(List<Object> items, List<String> folderNames) {
+    if (launcher.view == 1) return listDrawer(items, folderNames);
     if (query.isNotEmpty && opts.b('sbOneRow')) {
       return ListView.builder(
         scrollDirection: Axis.horizontal,
@@ -413,7 +470,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     }
     if (launcher.horizontal && query.isEmpty) {
       final all = [...folderNames, ...items];
-      final per = columns * 4;
+      final per = columns * launcher.rows;
       final pages = max(1, (all.length / per).ceil());
       final loop = opts.b('drawerLoop');
       return PageView.builder(
@@ -424,7 +481,9 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           return GridView.builder(
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns, mainAxisExtent: size + 40),
+                  crossAxisCount: columns,
+                  mainAxisExtent: size + 40 + launcher.gapY,
+                  crossAxisSpacing: launcher.gapX),
               itemCount: (all.length - p * per).clamp(0, per),
               itemBuilder: (_, i) => cellOf(all[p * per + i]));
         },
@@ -434,7 +493,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final lettersOn = opts.b('drawerFastScroll', true) && query.isEmpty;
     final screenW = MediaQuery.sizeOf(context).width - (lettersOn ? 26 : 0);
     final cellW = screenW / columns;
-    final rowH = size + 40;
+    final rowH = size + 40 + launcher.gapY;
     final hasFolder = folderNames.isNotEmpty;
     final spanC = opts.n('fSpanC', 0) > 0
         ? opts.n('fSpanC', 1).clamp(1, columns)
@@ -474,9 +533,9 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
         }
       }
       placed.add(Positioned(
-        left: c * cellW,
+        left: c * cellW + launcher.gapX / 2,
         top: r * rowH,
-        width: cellW,
+        width: cellW - launcher.gapX,
         height: rowH,
         child: cellOf(it, i),
       ));
@@ -551,7 +610,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                       it is Map &&
                       (it['name'] as String).trim().toUpperCase().startsWith(l));
                   if (i >= 0 && scroll.hasClients) {
-                    scroll.animateTo((i ~/ columns) * (size + 40),
+                    scroll.animateTo((i ~/ columns) * rowH,
                         duration: const Duration(milliseconds: 300),
                         curve: Curves.easeOut);
                   }
@@ -914,7 +973,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
   }
 
-  // The real search bar, coloured and shaped from the search settings.
   Widget searchBar() {
     final surface = hueColor(opts.d('sbHue', 260), opts.d('sbSat', .25),
             opts.d('sbLight', .18))
@@ -1032,8 +1090,15 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     final inFolders = folders.values.expand((l) => l).toSet();
     final shown = apps.where((a) {
       final id = a['package'] as String;
-      if (hidden.contains(id)) return false;
+      if (hidden.contains(id) &&
+          !(searching && !opts.b('appsHideFromSearch', true))) {
+        return false;
+      }
       if (searching) return matches(a['name'] as String, query);
+      if (opts.b('appsFocus') &&
+          (a['category'] == 0 || a['category'] == 4)) {
+        return false;
+      }
       return !inFolders.contains(id);
     }).toList();
     if (searching) {
@@ -1049,9 +1114,22 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           if (mounted && query.isNotEmpty) open(shown.first);
         });
       }
-    }
-    if (!searching && (launcher.sortMode > 0 || activeTab == 1)) {
+    } else if (activeTab == 1) {
       shown.sort((a, b) => useScore(b).compareTo(useScore(a)));
+    } else if (launcher.sortMode == 0) {
+      shown.sort((a, b) => (a['name'] as String)
+          .toLowerCase()
+          .compareTo((b['name'] as String).toLowerCase()));
+    } else if (launcher.sortMode == 1) {
+      shown.sort((a, b) => useScore(b).compareTo(useScore(a)));
+    } else if (launcher.sortMode == 2) {
+      int nowScore(Map a) =>
+          (launcher.uses[a['package']] ?? const [0, 0, 0, 0])[
+              DateTime.now().hour ~/ 6];
+      shown.sort((a, b) {
+        final byNow = nowScore(b).compareTo(nowScore(a));
+        return byNow != 0 ? byNow : useScore(b).compareTo(useScore(a));
+      });
     }
     final folderMatches = searching && opts.b('sbFolders', true)
         ? folders.keys.where((n) => matches(n, query)).toList()
@@ -1100,7 +1178,7 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
           Padding(padding: const EdgeInsets.all(24), child: Text(message!)),
         if (launcher.topUsed && !searching && activeTab == 0 && top.isNotEmpty)
           SizedBox(
-            height: size + 40,
+            height: size + 40 + launcher.gapY,
             child: Row(children: [
               for (final a in top) Expanded(child: appTile(a)),
             ]),
