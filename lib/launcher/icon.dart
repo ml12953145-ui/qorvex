@@ -1,6 +1,8 @@
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'config.dart';
+import 'home_options.dart';
 
 const backdrops = [
   Colors.transparent, Colors.white, Colors.black, Color(0xFF8B2CF5),
@@ -20,10 +22,74 @@ ShapeBorder iconShape(double s, BorderSide side) {
   };
 }
 
+// Extra shapes drawn as paths: drop, hexagon, heart, star, flower, crescent.
+class _PathShapeClipper extends CustomClipper<Path> {
+  _PathShapeClipper(this.shape);
+  final int shape;
+
+  @override
+  Path getClip(Size size) {
+    final w = size.width, h = size.height;
+    final c = Offset(w / 2, h / 2);
+    final path = Path();
+    switch (shape) {
+      case 7: // drop
+        path.moveTo(w * .5, 0);
+        path.quadraticBezierTo(w, h * .55, w * .82, h * .82);
+        path.quadraticBezierTo(w * .5, h * 1.05, w * .18, h * .82);
+        path.quadraticBezierTo(0, h * .55, w * .5, 0);
+      case 8: // hexagon
+        for (var i = 0; i < 6; i++) {
+          final a = pi / 3 * i - pi / 2;
+          final p = c + Offset(cos(a) * w * .5, sin(a) * h * .5);
+          i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+        }
+        path.close();
+      case 9: // heart
+        path.moveTo(w * .5, h * .95);
+        path.cubicTo(w * .05, h * .6, 0, h * .32, w * .22, h * .14);
+        path.cubicTo(w * .38, h * .02, w * .5, h * .14, w * .5, h * .26);
+        path.cubicTo(w * .5, h * .14, w * .62, h * .02, w * .78, h * .14);
+        path.cubicTo(w, h * .32, w * .95, h * .6, w * .5, h * .95);
+      case 10: // star
+        for (var i = 0; i < 10; i++) {
+          final a = pi / 5 * i - pi / 2;
+          final r = i.isEven ? .5 : .22;
+          final p = c + Offset(cos(a) * w * r, sin(a) * h * r);
+          i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+        }
+        path.close();
+      case 11: // flower
+        for (var i = 0; i <= 60; i++) {
+          final a = pi * 2 * i / 60;
+          final r = .36 + .14 * cos(a * 5);
+          final p = c + Offset(cos(a) * w * r, sin(a) * h * r);
+          i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+        }
+        path.close();
+      default: // crescent
+        path.addOval(Rect.fromLTWH(0, 0, w, h));
+        path.addOval(Rect.fromLTWH(w * .34, -h * .08, w * .9, h * .95));
+        return Path.combine(PathOperation.difference, path,
+            Path()..addOval(Rect.fromLTWH(w * .34, -h * .08, w * .9, h * .95)));
+    }
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_PathShapeClipper old) => old.shape != shape;
+}
+
 // Applies the chosen icon shape. This is what the preview was missing:
 // it only applied the style, so the shape never showed.
 Widget shapedIcon(Widget child, double s) {
   if (launcher.shape == 0) return SizedBox(width: s, height: s, child: child);
+  if (launcher.shape >= 7) {
+    return ClipPath(
+      clipper: _PathShapeClipper(launcher.shape),
+      child: SizedBox(width: s, height: s, child: child),
+    );
+  }
   return ClipPath(
     clipper: ShapeBorderClipper(shape: iconShape(s, BorderSide.none)),
     child: SizedBox(width: s, height: s, child: child),
@@ -136,7 +202,6 @@ Widget _styledIcon(Widget child, double s, int style, int seed) {
     );
   }
   if (style == 5) {
-    // Black outline: pure black tile, white line icon, thin white frame.
     return Container(
       width: s, height: s,
       decoration: BoxDecoration(
@@ -151,7 +216,6 @@ Widget _styledIcon(Widget child, double s, int style, int seed) {
     );
   }
   if (style == 6) {
-    // Grayscale: no colour at all, soft grey frame.
     return Container(
       width: s, height: s,
       decoration: BoxDecoration(
@@ -167,7 +231,6 @@ Widget _styledIcon(Widget child, double s, int style, int seed) {
       ),
     );
   }
-  // Raised: lifted face on a thick light base, clear even on black.
   return SizedBox(
     width: s, height: s,
     child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
@@ -212,6 +275,7 @@ Widget iconView(Uint8List bytes, double s) {
     return styledIcon(image, s, style, seed);
   }
   if (launcher.shape == 0) return image;
+  if (launcher.shape >= 7) return shapedIcon(image, s);
   final custom = launcher.shape == 6;
   final width = custom ? launcher.border * s / 52 : 0.0;
   final side = width > 0
@@ -239,8 +303,15 @@ Widget iconView(Uint8List bytes, double s) {
 }
 
 const iconStyles = ['الأصلي', 'زجاجي', 'عضوي ملون', 'طبقات', 'بارز', 'أسود بخط أبيض', 'رمادي'];
-const iconShapes = ['الأصلي', 'دائري', 'مستدير', 'مربع', 'مقطوع الزوايا', 'ناعم جداً', 'مخصص'];
+const iconShapes = [
+  'الأصلي', 'دائري', 'مستدير', 'مربع', 'مقطوع الزوايا', 'ناعم جداً', 'مخصص',
+  'قطرة', 'سداسي', 'قلب', 'نجمة', 'زهرة', 'هلال',
+];
 const fontNames = ['الافتراضي', 'عريض', 'خفيف'];
+const deleteFxNames = [
+  'تفتيت تراب', 'انفجار جسيمات', 'احتراق', 'تجميد وتكسير', 'ثقب أسود',
+  'دوّامة', 'ذوبان', 'تمزيق ورق', 'بالون', 'برق', 'بدون حركة',
+];
 
 class AppearanceSettingsPage extends StatelessWidget {
   const AppearanceSettingsPage({super.key});
@@ -285,6 +356,14 @@ class AppearanceSettingsPage extends StatelessWidget {
             child: Slider(value: value, min: min, max: max, onChanged: set)),
       ]);
 
+  Widget toggle(String label, String key, [bool def = false]) =>
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(label),
+        value: opts.b(key, def),
+        onChanged: (v) => opts.set(key, v),
+      );
+
   Widget colors(int value, void Function(int) set) => Row(children: [
         for (final (i, color) in backdrops.indexed)
           Padding(
@@ -309,93 +388,113 @@ class AppearanceSettingsPage extends StatelessWidget {
           ),
       ]);
 
-  // Phone template preview: every change below shows here live.
-  Widget phonePreview() => Center(
-        child: Container(
-          width: 300,
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: Colors.black,
-            borderRadius: BorderRadius.circular(40),
-            border: Border.all(color: Colors.white24, width: 2),
+  // Phone template preview: fixed small size, so the size slider
+  // can never blow the template up again.
+  Widget phonePreview() {
+    Widget sample(int i, {bool label = true}) {
+      final (icon, color, name) = samples[i];
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        styledSample(icon, color, 34, launcher.iconStyle, i),
+        if (label && launcher.labels)
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: switch (launcher.font) {
+                      1 => FontWeight.bold,
+                      2 => FontWeight.w300,
+                      _ => FontWeight.normal,
+                    })),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(32),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                  colors: [Color(0xFF2B3A7A), Color(0xFF101328)],
-                ),
+      ]);
+    }
+
+    return Center(
+      child: Container(
+        width: 210,
+        height: 430,
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          borderRadius: BorderRadius.circular(34),
+          border: Border.all(color: Colors.white24, width: 2),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(27),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(11, 8, 11, 11),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [Color(0xFF2B3A7A), Color(0xFF101328)],
               ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ),
+            child: Column(children: [
+              if (!opts.b('lookHideStatus'))
                 const Row(children: [
-                  Text('9:41', style: TextStyle(fontSize: 12)),
+                  Text('9:41', style: TextStyle(fontSize: 10)),
                   Spacer(),
-                  Icon(Icons.signal_cellular_alt, size: 14),
-                  SizedBox(width: 4),
-                  Icon(Icons.wifi, size: 14),
-                  SizedBox(width: 4),
-                  Icon(Icons.battery_full, size: 16),
+                  Icon(Icons.signal_cellular_alt, size: 11),
+                  SizedBox(width: 3),
+                  Icon(Icons.wifi, size: 11),
+                  SizedBox(width: 3),
+                  Icon(Icons.battery_full, size: 13),
                 ]),
-                const SizedBox(height: 22),
-                GridView.count(
-                  crossAxisCount: 4,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: .72,
-                  children: [
-                    for (final (i, (icon, color, name)) in samples.indexed)
-                      Column(mainAxisSize: MainAxisSize.min, children: [
-                        styledSample(icon, color, launcher.size,
-                            launcher.iconStyle, i),
-                        if (launcher.labels)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 5),
-                            child: Text(name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: launcher.labelSize,
-                                    fontWeight: switch (launcher.font) {
-                                      1 => FontWeight.bold,
-                                      2 => FontWeight.w300,
-                                      _ => FontWeight.normal,
-                                    })),
-                          ),
-                      ]),
-                  ],
-                ),
-                const SizedBox(height: 16),
+              const SizedBox(height: 16),
+              const Text('9:41',
+                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+              const Text('السبت، 2 يناير',
+                  style: TextStyle(fontSize: 10, color: Colors.white70)),
+              const SizedBox(height: 18),
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 4,
+                childAspectRatio: .78,
+                children: [for (var i = 0; i < 8; i++) sample(i)],
+              ),
+              const Spacer(),
+              if (!opts.b('lookHideSearch'))
                 Container(
-                  height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
                   decoration: BoxDecoration(
                     color: Colors.black.withAlpha(140),
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: Colors.white24),
                   ),
                   child: const Row(children: [
-                    Icon(Icons.search, size: 18, color: Colors.white70),
-                    SizedBox(width: 8),
-                    Text('بحث', style: TextStyle(color: Colors.white70)),
+                    Icon(Icons.search, size: 15, color: Colors.white70),
+                    SizedBox(width: 6),
+                    Text('بحث',
+                        style: TextStyle(fontSize: 11, color: Colors.white70)),
                   ]),
                 ),
-              ]),
-            ),
+              const SizedBox(height: 11),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < 4; i++) sample(i, label: false)
+                ],
+              ),
+            ]),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('الشكل والمظهر')),
         body: ListenableBuilder(
-          listenable: launcher,
+          listenable: Listenable.merge([launcher, opts]),
           builder: (context, _) => SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
@@ -437,6 +536,21 @@ class AppearanceSettingsPage extends StatelessWidget {
                     (v) => launcher.change(() => launcher.labelSize = v)),
                 chips(fontNames, launcher.font,
                     (i) => launcher.change(() => launcher.font = i)),
+                title('الشاشة الرئيسية'),
+                toggle('إخفاء شريط البحث', 'lookHideSearch'),
+                toggle('إخفاء شريط التنبيهات', 'lookHideStatus'),
+                toggle('شريط تنبيهات شفاف', 'lookStatusClear', true),
+                toggle('شريط تنقل شفاف', 'lookNavClear', true),
+                title('أيقونات شريط التنبيهات'),
+                chips(const ['تلقائي', 'غامقة', 'فاتحة'],
+                    opts.n('lookDarkIcons', 0),
+                    (i) => opts.set('lookDarkIcons', i)),
+                title('حذف تطبيق من الشاشة الرئيسية'),
+                chips(deleteFxNames, opts.n('homeDeleteFx', 0),
+                    (i) => opts.set('homeDeleteFx', i)),
+                slide('قوة الحركة', opts.d('homeDeletePower', 1), .4, 2,
+                    (v) => opts.set('homeDeletePower', v)),
+                toggle('إظهار تراجع بعد الحذف', 'lookUndo', true),
               ],
             ),
           ),
