@@ -100,6 +100,7 @@ class _HomeState extends State<Home> {
   int? deleting;
   Map? deletingApp;
   bool? barsHidden;
+  int? fxAnim;
 
   @override
   void initState() {
@@ -239,6 +240,76 @@ class _HomeState extends State<Home> {
         _ => Brightness.light,
       },
     ));
+  }
+
+  // Gestures from gesture_options.dart, executed for real on home.
+  bool runGesture(String key) {
+    final action = opts.n(key, 0);
+    if (action == 0) return false;
+    if (opts.b('gVibrate')) HapticFeedback.mediumImpact();
+    final anim = opts.n('anim:$action', 0);
+    if (anim != 0 && mounted) {
+      setState(() => fxAnim = anim);
+      Future.delayed(
+          Duration(milliseconds: (opts.d('gAnimSpeed', .18) * 1000).round()),
+          () {
+        if (mounted) setState(() => fxAnim = null);
+      });
+    }
+    switch (action) {
+      case 1: // drawer
+      case 2: // search
+      case 6: // summary
+      case 7: // recents
+      case 8: // previews
+        widget.openApps();
+      case 3:
+        widget.openSettings();
+      case 9: // empty design page
+        homeData.change(() => homeData.pages.add([]));
+      case 11:
+        designChannel.invokeMethod('systemSettings');
+      case 17: // custom app or phone shortcut
+        final id = opts.v['$key:app'] as String? ?? '';
+        if (id == 'phone:drawer' || id == 'phone:search') {
+          widget.openApps();
+        } else if (id == 'phone:settings') {
+          designChannel.invokeMethod('systemSettings');
+        } else if (id.startsWith('phone:')) {
+          designChannel.invokeMethod('systemSettings');
+        } else if (id.isNotEmpty) {
+          designChannel.invokeMethod('launch', id);
+        }
+      default:
+        // Notifications, lock, wifi and friends need native support;
+        // open the drawer instead of doing nothing silently.
+        widget.openApps();
+    }
+    return true;
+  }
+
+  bool swipeGesture(Offset start, Offset delta) {
+    final dist = opts.d('gDistance', 120);
+    final width = MediaQuery.sizeOf(context).width;
+    if (start.dx < 28 && delta.dx > dist * .6) {
+      return runGesture('gEdgeLeft');
+    }
+    if (start.dx > width - 28 && delta.dx < -dist * .6) {
+      return runGesture('gEdgeRight');
+    }
+    if (delta.dy < -dist && delta.dx.abs() < delta.dy.abs()) {
+      return runGesture('gUp');
+    }
+    if (delta.dy > dist && delta.dx.abs() < delta.dy.abs()) {
+      return runGesture('gDown');
+    }
+    if (delta.dx < -dist && delta.dy.abs() < delta.dx.abs()) {
+      return runGesture('gLeft');
+    }
+    if (delta.dx > dist && delta.dy.abs() < delta.dx.abs()) {
+      return runGesture('gRight');
+    }
+    return false;
   }
 
   Future<void> pick(int slot) async {
@@ -636,14 +707,54 @@ class _HomeState extends State<Home> {
           final ids = homeData.page(widget.index);
           final first = widget.index == 0;
           final hidden = emptyHome;
+          final body = hidden
+              ? Column(children: [
+                  const Spacer(),
+                  indicator(),
+                  if (!opts.b('lookHideSearch'))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: SearchBox(),
+                    ),
+                  const SizedBox(height: 10),
+                ])
+              : Column(children: [
+                  Expanded(
+                    child: ListView(
+                        padding: EdgeInsets.all(opts.d('pad', 14)),
+                        children: [
+                          if (first) header(),
+                          GridView.count(
+                            crossAxisCount: opts.columns,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            childAspectRatio: opts.columns == 4 ? .8 : .68,
+                            children: [
+                              for (final (i, id) in ids.indexed) slot(i, id),
+                              if (first) settingsTile(widget.openSettings, 50),
+                            ],
+                          ),
+                        ]),
+                  ),
+                  indicator(),
+                  if (!opts.b('lookHideSearch'))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: SearchBox(),
+                    ),
+                  const SizedBox(height: 10),
+                ]);
           return Listener(
             onPointerDown: (e) {
               down = e.position;
               dragging = false;
             },
             onPointerUp: (e) {
-              final d = e.position - (down ?? e.position);
-              if (dragging || d.dx.abs() >= 80 || !opts.swipeDrawer) return;
+              final start = down ?? e.position;
+              final d = e.position - start;
+              if (dragging) return;
+              if (swipeGesture(start, d)) return;
+              if (d.dx.abs() >= 80 || !opts.swipeDrawer) return;
               final dir = opts.swipeDir;
               if (d.dy < -90 && dir != 1) widget.openApps();
               if (d.dy > 90 && dir != 0) widget.openApps();
@@ -651,51 +762,87 @@ class _HomeState extends State<Home> {
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onLongPress: homeMenu,
-              child: hidden
-                  ? Column(children: [
-                      const Spacer(),
-                      indicator(),
-                      if (!opts.b('lookHideSearch'))
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: SearchBox(),
-                        ),
-                      const SizedBox(height: 10),
-                    ])
-                  : Column(children: [
-                      Expanded(
-                        child: ListView(
-                            padding: EdgeInsets.all(opts.d('pad', 14)),
-                            children: [
-                              if (first) header(),
-                              GridView.count(
-                                crossAxisCount: opts.columns,
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                childAspectRatio: opts.columns == 4 ? .8 : .68,
-                                children: [
-                                  for (final (i, id) in ids.indexed) slot(i, id),
-                                  if (first) settingsTile(widget.openSettings, 50),
-                                ],
-                              ),
-                            ]),
+              onDoubleTap: () => runGesture('gDouble'),
+              child: Stack(children: [
+                body,
+                if (fxAnim != null)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: _GestureFx(
+                        anim: fxAnim!,
+                        seconds: opts.d('gAnimSpeed', .18),
                       ),
-                      indicator(),
-                      if (!opts.b('lookHideSearch'))
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: SearchBox(),
-                        ),
-                      const SizedBox(height: 10),
-                    ]),
+                    ),
+                  ),
+              ]),
             ),
           );
         },
       );
 }
 
-// Delete animation for a home icon. Particles are painted, the icon
-// itself only transforms, so nothing rebuilds heavily per frame.
+// Gesture animation overlay, same modes as the preview.
+class _GestureFx extends StatelessWidget {
+  const _GestureFx({required this.anim, required this.seconds});
+  final int anim;
+  final double seconds;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: Duration(milliseconds: (seconds * 1000).round()),
+        builder: (_, t, __) {
+          final move = Curves.easeInOut.transform(t);
+          return GridView.builder(
+            padding: const EdgeInsets.all(28),
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4, mainAxisExtent: 92),
+            itemCount: 16,
+            itemBuilder: (_, i) {
+              final wave = sin(t * pi * 2 + i * .7);
+              final (scale, angle, offset, opacity) = switch (anim) {
+                1 => (1 + .5 * sin(t * pi), 0.0,
+                    Offset((i % 4 - 1.5) * 26 * sin(t * pi),
+                        (i ~/ 4 - 1.5) * 26 * sin(t * pi)), 1.0),
+                2 => (1.0, 0.0, Offset(0, wave * 16), 1.0),
+                3 => (.6 + .4 * move, 0.0, Offset.zero, move),
+                4 => (1.0, (1 - move) * .5, Offset((1 - move) * 120, 0), move),
+                5 => (1.0, 0.0, Offset(0, (1 - move) * (60 + i * 18)), move),
+                6 => (1.0, (1 - move) * 3.14, Offset.zero, move),
+                7 => (1.0, 0.0, Offset.zero, .25 + .75 * move),
+                8 => (1.0, 0.0, Offset(0, (1 - move) * 180), move),
+                9 => (1 + .18 * sin(t * pi * 2), 0.0, Offset.zero, 1.0),
+                _ => (1.0, 0.0, Offset.zero, 1.0),
+              };
+              return Opacity(
+                opacity: opacity.clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: offset,
+                  child: Transform.rotate(
+                    angle: angle,
+                    child: Transform.scale(
+                      scale: scale,
+                      child: Center(
+                        child: Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                              color: Colors.white.withAlpha(70),
+                              borderRadius: BorderRadius.circular(16)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+}
+
+// Delete animation for a home icon.
 class _DeleteFx extends StatelessWidget {
   const _DeleteFx({required this.mode, required this.power, required this.child});
   final int mode;
@@ -769,7 +916,6 @@ class _CrumblePainter extends CustomPainter {
       final Offset at;
       final double radius;
       if (mode == 0) {
-        // Dirt clod crumbling: chunks break off and fall down.
         at = center +
             Offset((seed - .5) * size.width * .8,
                 (seed2 - .5) * 34 + t * t * (46 + seed * 40) * power);
@@ -803,7 +949,6 @@ class _CrumblePainter extends CustomPainter {
         canvas.drawPath(path, paint);
         return;
       } else {
-        // Frozen shards dropping.
         at = center +
             Offset((seed - .5) * size.width * .85,
                 (seed2 - .5) * 30 + t * t * 58 * power);
