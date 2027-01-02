@@ -1,13 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core.dart';
-import 'anim_overlay.dart';
 import 'config.dart';
 import 'home_options.dart';
 import 'icon.dart';
@@ -93,29 +89,12 @@ class _HomeState extends State<Home> {
   List<Map> apps = [];
   SharedPreferences? prefs;
   Offset? down;
-  DateTime? downAt;
   bool dragging = false;
-  bool fired = false;
-  Timer? longTimer;
-  int taps = 0;
-  DateTime? lastTap;
-  Offset? lastTapPos;
-  final path = <Offset>[];
-  final sequence = <String>[];
-  DateTime? sequenceAt;
-  final pointers = <int, Offset>{};
-  final pointerStarts = <int, Offset>{};
 
   @override
   void initState() {
     super.initState();
     start();
-  }
-
-  @override
-  void dispose() {
-    longTimer?.cancel();
-    super.dispose();
   }
 
   Future<void> start() async {
@@ -126,7 +105,6 @@ class _HomeState extends State<Home> {
     try {
       list = await installedApps();
     } catch (_) {}
-    if (list.isEmpty) list = launcher.apps;
     if (!mounted) return;
     setState(() {
       prefs = p;
@@ -136,239 +114,6 @@ class _HomeState extends State<Home> {
     if (widget.index == 0) {
       await refreshWeather(p);
       await askDefault(p);
-    }
-  }
-
-  void runCustom(String k) {
-    final id = opts.v['$k:app'] as String? ?? '';
-    if (id.isEmpty) return;
-    switch (id) {
-      case 'phone:settings':
-        designChannel.invokeMethod('phoneSettings');
-      case 'phone:drawer':
-      case 'phone:search':
-        widget.openApps();
-      case 'phone:wifi':
-        designChannel.invokeMethod('wifiSettings');
-      case 'phone:bluetooth':
-        designChannel.invokeMethod('bluetoothSettings');
-      case 'phone:torch':
-        designChannel.invokeMethod('torch');
-      case 'phone:airplane':
-        designChannel.invokeMethod('airplaneSettings');
-      case 'phone:dnd':
-        designChannel.invokeMethod('dndSettings');
-      case 'phone:brightness':
-        designChannel.invokeMethod('brightnessSettings');
-      case 'phone:volume':
-        designChannel.invokeMethod('volumeSettings');
-      case 'phone:battery':
-        designChannel.invokeMethod('batterySettings');
-      case 'phone:location':
-        designChannel.invokeMethod('locationSettings');
-      case 'phone:camera':
-        designChannel.invokeMethod('camera');
-      case 'phone:lock':
-        designChannel.invokeMethod('lock');
-      default:
-        designChannel.invokeMethod('launch', id);
-    }
-  }
-
-  void runGesture(String k) {
-    final action = opts.n(k, 0);
-    if (action == 0) return;
-    if (opts.b('gVibrate')) HapticFeedback.lightImpact();
-    opts.set('gAnimFor', action);
-    opts.set('gAnimPlay', DateTime.now().millisecondsSinceEpoch);
-    final anim = opts.n('anim:$action', 0);
-    if (anim == 0) {
-      executeGesture(k, action);
-    } else {
-      final speed = opts.d('gAnimSpeed', .18).clamp(.08, .6);
-      Future.delayed(Duration(milliseconds: (speed * 1000).round()), () {
-        if (mounted) executeGesture(k, action);
-      });
-    }
-  }
-
-  void executeGesture(String k, int action) {
-    switch (action) {
-      case 1:
-        widget.openApps();
-      case 2:
-        widget.openApps();
-      case 3:
-        widget.openSettings();
-      case 4:
-        designChannel.invokeMethod('notifications');
-      case 5:
-        designChannel.invokeMethod('lock');
-      case 6:
-        widget.openSettings();
-      case 7:
-        designChannel.invokeMethod('recents');
-      case 8:
-        homeMenu();
-      case 9:
-        opts.set('emptyPage', !opts.b('emptyPage'));
-      case 11:
-        designChannel.invokeMethod('phoneSettings');
-      case 12:
-        designChannel.invokeMethod('wifiSettings');
-      case 13:
-        designChannel.invokeMethod('bluetoothSettings');
-      case 14:
-        designChannel.invokeMethod('torch');
-      case 15:
-        designChannel.invokeMethod('airplaneSettings');
-      case 16:
-        designChannel.invokeMethod('dndSettings');
-      case 17:
-        runCustom(k);
-    }
-  }
-
-  void record(String step) {
-    final now = DateTime.now();
-    if (sequenceAt == null ||
-        now.difference(sequenceAt!) > const Duration(seconds: 4)) {
-      sequence.clear();
-    }
-    sequenceAt = now;
-    sequence.add(step);
-    if (sequence.length > 4) sequence.removeAt(0);
-    if (sequence.join(',') == 'U,U,T,T' && opts.n('gSecret', 0) != 0) {
-      sequence.clear();
-      runGesture('gSecret');
-    }
-  }
-
-  bool drawnGesture() {
-    if (path.length < 12) return false;
-    var minX = path.first.dx, maxX = minX, minY = path.first.dy, maxY = minY;
-    var length = 0.0;
-    for (var i = 0; i < path.length; i++) {
-      minX = min(minX, path[i].dx);
-      maxX = max(maxX, path[i].dx);
-      minY = min(minY, path[i].dy);
-      maxY = max(maxY, path[i].dy);
-      if (i > 0) length += (path[i] - path[i - 1]).distance;
-    }
-    final w = maxX - minX, h = maxY - minY;
-    final straight = (path.last - path.first).distance;
-    if (w < 70 || h < 70 || length < straight * 1.6) return false;
-    final closed = (path.last - path.first).distance < 70;
-    if (closed && opts.n('gCircleApp', 0) != 0) {
-      runGesture('gCircleApp');
-      return true;
-    }
-    if (closed && opts.n('gShape', 0) != 0) {
-      runGesture('gShape');
-      return true;
-    }
-    if (opts.n('gLetter', 0) != 0) {
-      runGesture('gLetter');
-      return true;
-    }
-    if (opts.n('gShape', 0) != 0) {
-      runGesture('gShape');
-      return true;
-    }
-    return false;
-  }
-
-  void handleSwipe(Offset start, Offset d, Size size) {
-    final dist = min(opts.d('gDistance', 120).clamp(50.0, 260.0), 70.0);
-    if (d.distance < dist) return;
-    fired = true;
-    longTimer?.cancel();
-    final held = downAt != null &&
-        DateTime.now().difference(downAt!) >
-            const Duration(milliseconds: 800);
-    if (held && opts.n('gSwipeHold', 0) != 0) {
-      runGesture('gSwipeHold');
-      return;
-    }
-    final corner = (start.dx < 60 || start.dx > size.width - 60) &&
-        start.dy > size.height - 120;
-    if (corner && opts.n('gCorner', 0) != 0) {
-      runGesture('gCorner');
-      return;
-    }
-    if (start.dx < 28 && d.dx > dist) {
-      runGesture('gEdgeLeft');
-      return;
-    }
-    if (start.dx > size.width - 28 && d.dx < -dist) {
-      runGesture('gEdgeRight');
-      return;
-    }
-    final diagonal = d.dx.abs() > dist * .6 && d.dy.abs() > dist * .6;
-    if (diagonal && opts.n('gDiagonal', 0) != 0) {
-      runGesture('gDiagonal');
-      return;
-    }
-    if (d.dy.abs() > d.dx.abs()) {
-      if (d.dy < 0) {
-        record('U');
-        final hour = DateTime.now().hour;
-        final timed = (hour >= 6 && hour < 18) ? 'gDay' : 'gNight';
-        if (opts.n(timed, 0) != 0) {
-          runGesture(timed);
-          return;
-        }
-        runGesture('gUp');
-      } else {
-        record('D');
-        runGesture('gDown');
-      }
-    } else if (d.dx.abs() >= 50) {
-      record(d.dx < 0 ? 'L' : 'R');
-      if (opts.n('gMirror', 0) != 0 &&
-          ((d.dx > 0 && start.dx > size.width / 2) ||
-              (d.dx < 0 && start.dx < size.width / 2))) {
-        runGesture('gMirror');
-        return;
-      }
-      runGesture(d.dx < 0 ? 'gLeft' : 'gRight');
-    }
-  }
-
-  void handleTap(Offset pos, Size size) {
-    record('T');
-    final now = DateTime.now();
-    final sameSpot = lastTapPos != null && (pos - lastTapPos!).distance < 90;
-    taps = (lastTap != null &&
-            sameSpot &&
-            now.difference(lastTap!) < const Duration(milliseconds: 350))
-        ? taps + 1
-        : 1;
-    lastTap = now;
-    lastTapPos = pos;
-    if (taps == 2 && pos.dy < 110 && opts.n('gEdgeTop', 0) != 0) {
-      runGesture('gEdgeTop');
-      taps = 0;
-      return;
-    }
-    if (taps == 2 &&
-        pos.dy > size.height - 110 &&
-        opts.n('gEdgeBottom', 0) != 0) {
-      runGesture('gEdgeBottom');
-      taps = 0;
-      return;
-    }
-    if (taps == 3) {
-      runGesture('gTriple');
-      taps = 0;
-    } else if (taps == 2 && opts.n('gTriple', 0) == 0) {
-      runGesture('gDouble');
-      taps = 0;
-    } else if (taps == 2) {
-      Future.delayed(const Duration(milliseconds: 360), () {
-        if (taps == 2) runGesture('gDouble');
-        if (taps == 2) taps = 0;
-      });
     }
   }
 
@@ -427,20 +172,7 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Map? find(String id) =>
-      apps.where((a) => a['package'] == id).firstOrNull ??
-      launcher.apps.where((a) => a['package'] == id).firstOrNull;
-
-  List<Map> get allAppsList => apps.isNotEmpty ? apps : launcher.apps;
-
-  List<Map> get dock {
-    final own = [for (final id in launcher.shownDock) find(id)].nonNulls;
-    if (own.isNotEmpty) return own.take(launcher.dockMax).toList();
-    return [
-      for (final key in ['dialer', 'messag', 'camera', 'chrome', 'whatsapp', 'telegram'])
-        allAppsList.where((a) => (a['package'] as String).contains(key)).firstOrNull
-    ].nonNulls.take(launcher.dockMax).toList();
-  }
+  Map? find(String id) => apps.where((a) => a['package'] == id).firstOrNull;
 
   void set(int slot, String id) => homeData.change(() {
         final list = homeData.page(widget.index);
@@ -452,9 +184,8 @@ class _HomeState extends State<Home> {
     final id = await showModalBottomSheet<String>(
       context: context,
       builder: (c) => ListView(children: [
-        for (final a in allAppsList)
+        for (final a in apps)
           ListTile(
-              leading: iconView(a['icon'] as Uint8List, 40),
               title: Text(a['name'] as String),
               onTap: () => Navigator.pop(c, a['package'] as String)),
       ]),
@@ -683,13 +414,6 @@ class _HomeState extends State<Home> {
         }
         return GestureDetector(
           onLongPress: () => novaMenu(i, a),
-          onVerticalDragEnd: (d) {
-            final v = d.primaryVelocity ?? 0;
-            if (v < -250 && opts.n('gAppUp', 0) != 0) runGesture('gAppUp');
-            if (v > 250 && opts.n('gAppDown', 0) != 0) {
-              runGesture('gAppDown');
-            }
-          },
           child: Draggable<int>(
             data: i,
             onDragStarted: () => dragging = true,
@@ -702,11 +426,10 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget icon(Map a, {bool label = true, double? size, bool glow = false}) {
-    final s = size ?? 50 * opts.d('icon', 1);
+  Widget icon(Map a, {bool label = true}) {
+    final size = 50 * opts.d('icon', 1);
     final raw = opts.v['icon:${a['package']}'] as String?;
     final custom = (raw == null || raw.isEmpty) ? null : raw;
-    final accent = hueColor(opts.d('dkAccentHue', 280), .9, .65);
     return InkWell(
       onTap: () => designChannel.invokeMethod('launch', a['package']),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -714,28 +437,19 @@ class _HomeState extends State<Home> {
           valueListenable: badges,
           builder: (_, set, child) => Badge(
               isLabelVisible: set.contains(a['package']), smallSize: 11, child: child),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(s * .3),
-              boxShadow: [
-                if (glow)
-                  BoxShadow(color: accent, blurRadius: 18, spreadRadius: 2),
-              ],
-            ),
-            child: custom == null
-                ? iconView(a['icon'] as Uint8List, s)
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(s * .28),
-                    child: Image.file(File(custom),
-                        width: s,
-                        height: s,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            iconView(a['icon'] as Uint8List, s)),
-                  ),
-          ),
+          child: custom == null
+              ? iconView(a['icon'] as Uint8List, size)
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(size * .28),
+                  child: Image.file(File(custom),
+                      width: size,
+                      height: size,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          iconView(a['icon'] as Uint8List, size)),
+                ),
         ),
-        if (label)
+        if (label && opts.b('labelOn', true))
           Text(appName(a),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -843,121 +557,7 @@ class _HomeState extends State<Home> {
     ]);
   }
 
-  bool get emptyPage => opts.b('emptyPage') || opts.b('homeEmpty');
-  bool get hideSearch => emptyPage || opts.b('hideSearch');
-  bool get hideDock => emptyPage || opts.b('hideDock');
-
-  Widget allApps(double s) => InkWell(
-        onTap: widget.openApps,
-        child: Container(
-            width: s,
-            height: s,
-            decoration: frost(s / 2),
-            child: Icon(Icons.apps, size: s * .5)),
-      );
-
-  Widget dockBar() {
-    final items = dock;
-    final count = items.length + 1;
-    final base = (opts.b('dkMatchHome', true) ? 50 * opts.d('icon', 1) : 50.0) *
-        opts.d('dkSize', 1).clamp(.7, 1.3);
-    final bg = hueColor(opts.d('dkHue', 260), opts.d('dkSat', .3),
-            opts.d('dkLight', .18))
-        .withAlpha((255 * (1 - opts.d('dkClear', .35))).round());
-    final accent = hueColor(opts.d('dkAccentHue', 280), .9, .65);
-    final floating = opts.b('dkFloat', true);
-    final bgImage = opts.v['dkBgImage'] as String? ?? '';
-    return LiveFx(builder: (t) {
-      Widget cell(int i, Widget Function(double s) make) {
-        final mid = (count - 1) / 2;
-        final wave = opts.b('dkWave', true);
-        final near = 1 - (i - mid).abs() / count;
-        final lift = wave ? near * 14 * t : 0.0;
-        final s = base *
-            (wave ? 1 + near * .22 * t : 1) *
-            (opts.b('dkBreathe') ? 1 + .04 * sin(t * pi * 2 + i) : 1);
-        return Transform.translate(
-          offset: Offset(0, -lift),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            make(s),
-            if (opts.b('dkMirror'))
-              Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.rotationX(pi),
-                child: Opacity(
-                    opacity: .28,
-                    child: SizedBox(
-                        height: s * .45,
-                        child: OverflowBox(
-                            maxHeight: s,
-                            alignment: Alignment.topCenter,
-                            child: make(s)))),
-              ),
-          ]),
-        );
-      }
-
-      final cells = <Widget>[];
-      var at = 0;
-      for (final (i, a) in items.indexed) {
-        if (i == (items.length / 2).ceil()) {
-          cells.add(cell(at++, (s) => allApps(s)));
-        }
-        cells.add(cell(
-            at++,
-            (s) => Column(mainAxisSize: MainAxisSize.min, children: [
-                  icon(a, label: false, size: s, glow: opts.b('dkIconGlow')),
-                  if (opts.b('dkLabels'))
-                    Text(appName(a),
-                        maxLines: 1,
-                        style: TextStyle(
-                            fontSize: 11 * opts.d('dkLabelSize', 1),
-                            fontWeight: opts.b('dkLabelBold')
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                            shadows: [
-                              if (opts.b('dkLabelShadow', true))
-                                const Shadow(color: Colors.black, blurRadius: 4),
-                            ])),
-                ])));
-      }
-      if (items.length < 2) cells.add(cell(at, (s) => allApps(s)));
-
-      return Container(
-        margin: EdgeInsets.fromLTRB(
-            floating ? 18 : 0, 6, floating ? 18 : 0, floating ? 14 : 0),
-        padding: EdgeInsets.symmetric(
-            horizontal: 10, vertical: opts.d('dkPad', 10).clamp(2.0, 24.0)),
-        decoration: BoxDecoration(
-          color: opts.b('dkBg', true) ? bg : Colors.transparent,
-          image: bgImage.isEmpty
-              ? null
-              : DecorationImage(
-                  image: FileImage(File(bgImage)),
-                  fit: BoxFit.cover,
-                  opacity: 1 - opts.d('dkClear', .35).clamp(0.0, 1.0),
-                ),
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(opts.d('dkRtl', 28).clamp(0.0, 48.0)),
-            topRight: Radius.circular(opts.d('dkRtr', 28).clamp(0.0, 48.0)),
-            bottomLeft: Radius.circular(opts.d('dkRbl', 28).clamp(0.0, 48.0)),
-            bottomRight: Radius.circular(opts.d('dkRbr', 28).clamp(0.0, 48.0)),
-          ),
-          border: opts.b('dkOutline') ? Border.all(color: accent, width: 2) : null,
-          boxShadow: [
-            if (opts.b('dkShadow', true))
-              const BoxShadow(color: Colors.black54, blurRadius: 16, offset: Offset(0, 6)),
-            if (opts.b('dkGlow'))
-              BoxShadow(color: accent, blurRadius: 26, spreadRadius: 2),
-          ],
-        ),
-        child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: cells),
-      );
-    });
-  }
+  bool get emptyHome => opts.b('homeEmpty');
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -965,108 +565,58 @@ class _HomeState extends State<Home> {
         builder: (context, _) {
           if (widget.index >= homeData.pages.length) return const SizedBox();
           final ids = homeData.page(widget.index);
-          final place = opts.n('search', 2);
           final first = widget.index == 0;
-          final top = !hideSearch && (place == 4 || (place == 2 && first));
-          final bottom = !hideSearch && (place == 5 || (place == 3 && first));
-          final size = MediaQuery.sizeOf(context);
-          return AnimOverlay(
-            child: Listener(
+          final hidden = emptyHome;
+          return Listener(
             onPointerDown: (e) {
-              pointers[e.pointer] = e.position;
-              pointerStarts[e.pointer] = e.position;
-              if (pointers.length == 1) {
-                down = e.position;
-                downAt = DateTime.now();
-                dragging = false;
-                fired = false;
-                path
-                  ..clear()
-                  ..add(e.position);
-                longTimer?.cancel();
-                longTimer = Timer(const Duration(milliseconds: 280), () {
-                  if (fired || dragging || pointers.isEmpty) return;
-                  fired = true;
-                  if (opts.n('gLongLevels', 0) != 0) {
-                    runGesture('gLongLevels');
-                  } else if (opts.n('gLongEmpty', 0) == 0) {
-                    homeMenu();
-                  } else {
-                    runGesture('gLongEmpty');
-                  }
-                });
-              }
-            },
-            onPointerMove: (e) {
-              pointers[e.pointer] = e.position;
-              if (pointers.length != 1 || fired || dragging) return;
-              path.add(e.position);
-              final from = down ?? e.position;
-              final d = e.position - from;
-              if (d.distance > 18) longTimer?.cancel();
-              final drawing = opts.n('gLetter', 0) != 0 ||
-                  opts.n('gShape', 0) != 0 ||
-                  opts.n('gCircleApp', 0) != 0;
-              if (!drawing || d.distance < 160) {
-                handleSwipe(from, d, size);
-              }
+              down = e.position;
+              dragging = false;
             },
             onPointerUp: (e) {
-              longTimer?.cancel();
-              final start = pointerStarts.remove(e.pointer) ?? e.position;
-              pointers.remove(e.pointer);
-              if (pointerStarts.isNotEmpty) {
-                final otherStart = pointerStarts.values.first;
-                final otherNow = pointers.values.firstOrNull ?? otherStart;
-                final a = e.position - start;
-                final b = otherNow - otherStart;
-                if (a.dy * b.dy < -2500 && opts.n('gOpposite', 0) != 0) {
-                  runGesture('gOpposite');
-                }
-                return;
-              }
-              if (dragging || fired) return;
-              final from = down ?? start;
-              final d = e.position - from;
-              if (d.distance < 24) {
-                handleTap(e.position, size);
-              } else if (!drawnGesture()) {
-                handleSwipe(from, d, size);
-              }
+              final d = e.position - (down ?? e.position);
+              if (dragging || d.dx.abs() >= 80 || !opts.swipeDrawer) return;
+              final dir = opts.swipeDir;
+              if (d.dy < -90 && dir != 1) widget.openApps();
+              if (d.dy > 90 && dir != 0) widget.openApps();
             },
-            onPointerCancel: (e) {
-              longTimer?.cancel();
-              pointers.remove(e.pointer);
-              pointerStarts.remove(e.pointer);
-            },
-            child: emptyPage
-                ? const SizedBox.expand()
-                : Column(children: [
-                    Expanded(
-                      child: ListView(padding: const EdgeInsets.all(14), children: [
-                        if (top) SearchBox(),
-                        if (first) header(),
-                        GridView.count(
-                          crossAxisCount: opts.columns,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          childAspectRatio: opts.columns == 4 ? .8 : .68,
-                          children: [
-                            for (final (i, id) in ids.indexed) slot(i, id),
-                            if (first) settingsTile(widget.openSettings, 50),
-                          ],
-                        ),
-                      ]),
-                    ),
-                    if (bottom)
-                      Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox()),
-                    indicator(),
-                    if (launcher.dockOn && !hideDock) dockBar(),
-                    if (!hideSearch && place == 1)
-                      Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchBox())
-                    else
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onLongPress: homeMenu,
+              child: hidden
+                  ? Column(children: [
+                      const Spacer(),
+                      indicator(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: SearchBox(),
+                      ),
                       const SizedBox(height: 10),
-                  ]),
+                    ])
+                  : Column(children: [
+                      Expanded(
+                        child: ListView(
+                            padding: EdgeInsets.all(opts.d('pad', 14)),
+                            children: [
+                              if (first) header(),
+                              GridView.count(
+                                crossAxisCount: opts.columns,
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                childAspectRatio: opts.columns == 4 ? .8 : .68,
+                                children: [
+                                  for (final (i, id) in ids.indexed) slot(i, id),
+                                  if (first) settingsTile(widget.openSettings, 50),
+                                ],
+                              ),
+                            ]),
+                      ),
+                      indicator(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: SearchBox(),
+                      ),
+                      const SizedBox(height: 10),
+                    ]),
             ),
           );
         },
