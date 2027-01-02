@@ -18,6 +18,7 @@ class LauncherConfig extends ChangeNotifier {
   int font = 0;
   int wallpaper = 0;
   int iconStyle = 0;
+  String iconPack = '';
   String wallPath = '';
   double dim = 0.2, blur = 0;
   bool smartDock = false;
@@ -67,7 +68,7 @@ class LauncherConfig extends ChangeNotifier {
         'blend1': blend1, 'blend2': blend2, 'blendMix': blendMix,
         'keyboard': keyboard, 'topUsed': topUsed,
         'horizontal': horizontal, 'font': font, 'wallpaper': wallpaper,
-        'iconStyle': iconStyle, 'wallPath': wallPath,
+        'iconStyle': iconStyle, 'iconPack': iconPack, 'wallPath': wallPath,
         'dim': dim, 'blur': blur, 'dock': dock, 'hidden': hidden, 'folders': folders,
       });
 
@@ -110,12 +111,13 @@ class LauncherConfig extends ChangeNotifier {
     font = ((j['font'] ?? 0) as int).clamp(0, 2);
     wallpaper = ((j['wallpaper'] ?? 0) as int).clamp(-1, 111);
     iconStyle = ((j['iconStyle'] ?? 0) as int).clamp(0, 6);
+    iconPack = j['iconPack'] ?? '';
     wallPath = j['wallPath'] ?? '';
     dim = ((j['dim'] ?? 0.2) as num).toDouble().clamp(0, 0.8);
     blur = ((j['blur'] ?? 0) as num).toDouble().clamp(0, 15);
     dockMax = ((j['dockMax'] ?? 5) as int).clamp(3, 6);
     folderColumns = ((j['folderColumns'] ?? 3) as int).clamp(2, 4);
-    shape = ((j['shape'] ?? 0) as int).clamp(0, 6);
+    shape = ((j['shape'] ?? 0) as int).clamp(0, 12);
     double n(String k, double d, double max) =>
         ((j[k] ?? d) as num).toDouble().clamp(0, max);
     radius = n('radius', 0.2, 0.5);
