@@ -82,7 +82,7 @@ BoxDecoration barDecoration({bool shadow = false}) {
   final angle = opts.n('bgAngle', 0).clamp(0, 3);
   final mix = opts.d('bgMix', .5).clamp(.15, .85);
   return BoxDecoration(
-    color: wire || mode != 0 ? Colors.transparent : c1.withAlpha(alpha),
+    color: wire || mode != 0 ? null : c1.withAlpha(alpha),
     gradient: wire || mode != 1
         ? null
         : LinearGradient(
@@ -384,22 +384,25 @@ class HomeSettingsPage extends StatelessWidget {
               width: 52,
               child: Text(label, style: const TextStyle(fontSize: 12))),
           Expanded(
-            child: Stack(alignment: Alignment.center, children: [
-              Container(
-                height: 14,
-                margin: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(7),
-                    gradient: LinearGradient(colors: colors)),
-              ),
-              Slider(
-                  value: opts.d(k, def).clamp(0.0, max),
-                  min: 0,
-                  max: max,
-                  activeColor: Colors.transparent,
-                  inactiveColor: Colors.transparent,
-                  onChanged: (v) => opts.set(k, v)),
-            ]),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Stack(alignment: Alignment.center, children: [
+                Container(
+                  height: 14,
+                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(7),
+                      gradient: LinearGradient(colors: colors)),
+                ),
+                Slider(
+                    value: opts.d(k, def).clamp(0.0, max),
+                    min: 0,
+                    max: max,
+                    activeColor: Colors.transparent,
+                    inactiveColor: Colors.transparent,
+                    onChanged: (v) => opts.set(k, v)),
+              ]),
+            ),
           ),
         ]);
     return card(Icons.color_lens, color, title, 'لوحة ألوان حرة، اختر أي لون',
@@ -460,6 +463,7 @@ class HomeSettingsPage extends StatelessWidget {
   Widget preview(BuildContext context) {
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
     final barFg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
+    final textSize = opts.d('textSize', 1).clamp(.7, 1.4);
     Widget button(double top, double height, {required bool left}) =>
         Positioned(
             top: top,
@@ -545,10 +549,10 @@ class HomeSettingsPage extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                       decoration: barDecoration(),
                       child: Row(children: [
-                        const Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.bold, fontSize: 24)),
+                        Text('G', style: TextStyle(color: const Color(0xFF4285F4), fontWeight: FontWeight.bold, fontSize: 24 * textSize)),
                         const SizedBox(width: 12),
-                        Expanded(child: Text('البحث هنا...', style: TextStyle(color: barFg.withAlpha(180), fontSize: 18))),
-                        Icon(Icons.mic, color: barFg, size: 26),
+                        Expanded(child: Text('البحث هنا...', style: TextStyle(color: barFg.withAlpha(200), fontSize: 18 * textSize))),
+                        Icon(Icons.mic, color: barFg, size: 26 * textSize),
                       ]),
                     ),
                     Container(
@@ -634,9 +638,7 @@ class HomeSettingsPage extends StatelessWidget {
                     ],
                     slide(Icons.invert_colors, const Color(0xFF64748B), 'الشفافية',
                         'شفافية خلفية الشريط', 'clear', .4, 0, 1, percent),
-                    slide(Icons.format_color_text, const Color(0xFF22C55E), 'لون النص',
-                        'درجة لون كتابة البحث', 'textHue', 0, 0, 360,
-                        (x) => '${x.round()}°'),
+                    palette('لون النص', 'textHue', 'textSat', 'textLight', 0, 0, 1),
                     slide(Icons.text_fields, const Color(0xFF22C55E), 'حجم النص',
                         'حجم كتابة البحث', 'textSize', 1, .7, 1.4, percent),
                     toggle(Icons.border_outer, const Color(0xFF64748B), 'إطار بس',
