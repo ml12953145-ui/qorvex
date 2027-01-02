@@ -24,7 +24,6 @@ ShapeBorder iconShape(double s, BorderSide side) {
   };
 }
 
-// Extra shapes drawn as paths: drop, hexagon, heart, star, flower, crescent.
 class _PathShapeClipper extends CustomClipper<Path> {
   _PathShapeClipper(this.shape);
   final int shape;
@@ -35,25 +34,25 @@ class _PathShapeClipper extends CustomClipper<Path> {
     final c = Offset(w / 2, h / 2);
     final path = Path();
     switch (shape) {
-      case 7: // drop
+      case 7:
         path.moveTo(w * .5, 0);
         path.quadraticBezierTo(w, h * .55, w * .82, h * .82);
         path.quadraticBezierTo(w * .5, h * 1.05, w * .18, h * .82);
         path.quadraticBezierTo(0, h * .55, w * .5, 0);
-      case 8: // hexagon
+      case 8:
         for (var i = 0; i < 6; i++) {
           final a = pi / 3 * i - pi / 2;
           final p = c + Offset(cos(a) * w * .5, sin(a) * h * .5);
           i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
         }
         path.close();
-      case 9: // heart
+      case 9:
         path.moveTo(w * .5, h * .95);
         path.cubicTo(w * .05, h * .6, 0, h * .32, w * .22, h * .14);
         path.cubicTo(w * .38, h * .02, w * .5, h * .14, w * .5, h * .26);
         path.cubicTo(w * .5, h * .14, w * .62, h * .02, w * .78, h * .14);
         path.cubicTo(w, h * .32, w * .95, h * .6, w * .5, h * .95);
-      case 10: // star
+      case 10:
         for (var i = 0; i < 10; i++) {
           final a = pi / 5 * i - pi / 2;
           final r = i.isEven ? .5 : .22;
@@ -61,7 +60,7 @@ class _PathShapeClipper extends CustomClipper<Path> {
           i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
         }
         path.close();
-      case 11: // flower
+      case 11:
         for (var i = 0; i <= 60; i++) {
           final a = pi * 2 * i / 60;
           final r = .36 + .14 * cos(a * 5);
@@ -69,7 +68,7 @@ class _PathShapeClipper extends CustomClipper<Path> {
           i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
         }
         path.close();
-      default: // crescent
+      default:
         return Path.combine(
             PathOperation.difference,
             Path()..addOval(Rect.fromLTWH(0, 0, w, h)),
@@ -82,7 +81,6 @@ class _PathShapeClipper extends CustomClipper<Path> {
   bool shouldReclip(_PathShapeClipper old) => old.shape != shape;
 }
 
-// Applies the chosen icon shape on top of every style.
 Widget shapedIcon(Widget child, double s) {
   if (launcher.shape == 0) return SizedBox(width: s, height: s, child: child);
   if (launcher.shape >= 7) {
@@ -127,7 +125,6 @@ const _monoWhite = ColorFilter.matrix([
   0, 0, 0, 1, 0,
 ]);
 
-/// The strong studio look, shared by real icons and studio samples.
 Widget styledIcon(Widget child, double s, int style, int seed) =>
     shapedIcon(_styledIcon(child, s, style, seed), s);
 
@@ -386,7 +383,6 @@ class AppearanceSettingsPage extends StatelessWidget {
           ),
       ]);
 
-  // External icon packs installed on the phone, from the native side.
   Widget iconPacks(BuildContext context) => FutureBuilder<List<dynamic>?>(
         future: designChannel.invokeListMethod<dynamic>('iconPacks'),
         builder: (context, snap) {
@@ -433,7 +429,6 @@ class AppearanceSettingsPage extends StatelessWidget {
         },
       );
 
-  // Phone template preview, same size as the other templates.
   Widget phonePreview() {
     Widget sample(int i, {bool label = true}) {
       final (icon, color, name) = samples[i];
@@ -540,104 +535,80 @@ class AppearanceSettingsPage extends StatelessWidget {
         body: ListenableBuilder(
           listenable: Listenable.merge([launcher, opts]),
           builder: (context, _) => SafeArea(
-            child: Stack(children: [
-              // Controls scroll behind the fixed phone template.
-              ListView(
-                padding: const EdgeInsets.fromLTRB(12, 452, 12, 24),
-                children: [
-                  title('شكل الأيقونات'),
-                  chips(iconShapes, launcher.shape,
-                      (i) => launcher.change(() => launcher.shape = i)),
-                  if (launcher.shape == 6) ...[
-                    title('الشكل المخصص'),
-                    slide('استدارة الزوايا', launcher.radius, 0, .5,
-                        (v) => launcher.change(() => launcher.radius = v)),
-                    slide('سمك الإطار', launcher.border, 0, 4,
-                        (v) => launcher.change(() => launcher.border = v)),
-                    slide('التوهج', launcher.glow, 0, 14,
-                        (v) => launcher.change(() => launcher.glow = v)),
-                    slide('تصغير الأيقونة', launcher.inset, 0, .2,
-                        (v) => launcher.change(() => launcher.inset = v)),
-                    title('لون الخلفية'),
-                    colors(launcher.backdrop,
-                        (i) => launcher.change(() => launcher.backdrop = i)),
-                    title('لون الإطار والتوهج'),
-                    colors(launcher.borderColor,
-                        (i) => launcher.change(() => launcher.borderColor = i)),
-                  ],
-                  title('الأيقونات الجاهزة والخلفيات'),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.auto_awesome),
-                    title: const Text('الأيقونات الجاهزة والخلفيات'),
-                    subtitle: const Text('اختار أيقونات جاهزة أو خلفية'),
-                    trailing: const Icon(Icons.chevron_left),
-                    onTap: () => showLookStudio(context),
-                  ),
-                  title('حزمة أيقونات خارجية'),
-                  iconPacks(context),
-                  title('نمط الأيقونات'),
-                  chips(iconStyles, launcher.iconStyle,
-                      (i) => launcher.change(() => launcher.iconStyle = i)),
-                  title('الحجم والخط'),
-                  slide('حجم الأيقونة', launcher.size, 36, 56,
-                      (v) => launcher.change(() => launcher.size = v)),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('إظهار الأسماء'),
-                    value: launcher.labels,
-                    onChanged: (v) =>
-                        launcher.change(() => launcher.labels = v),
-                  ),
-                  slide('حجم الاسم', launcher.labelSize, 9, 15,
-                      (v) => launcher.change(() => launcher.labelSize = v)),
-                  chips(fontNames, launcher.font,
-                      (i) => launcher.change(() => launcher.font = i)),
-                  title('الشاشة الرئيسية'),
-                  toggle('إخفاء شريط البحث', 'lookHideSearch'),
-                  toggle('إخفاء شريط التنبيهات', 'lookHideStatus'),
-                  toggle('شريط تنبيهات شفاف', 'lookStatusClear', true),
-                  toggle('شريط تنقل شفاف', 'lookNavClear', true),
-                  title('أيقونات شريط التنبيهات'),
-                  chips(const ['تلقائي', 'غامقة', 'فاتحة'],
-                      opts.n('lookDarkIcons', 0),
-                      (i) => opts.set('lookDarkIcons', i)),
-                  title('حذف تطبيق من الشاشة الرئيسية'),
-                  chips(deleteFxNames, opts.n('homeDeleteFx', 0),
-                      (i) => opts.set('homeDeleteFx', i)),
-                  slide('قوة الحركة', opts.d('homeDeletePower', 1), .4, 2,
-                      (v) => opts.set('homeDeletePower', v)),
-                  toggle('إظهار تراجع بعد الحذف', 'lookUndo', true),
-                ],
+            child: Column(children: [
+              // Preview on top, controls below it. Nothing is covered.
+              SizedBox(
+                height: 360,
+                child: FittedBox(child: phonePreview()),
               ),
-              // Fixed template, same size as the others,
-              // controls pass behind it.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.only(top: 8, bottom: 14),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Theme.of(context).scaffoldBackgroundColor,
-                        Theme.of(context)
-                            .scaffoldBackgroundColor
-                            .withAlpha(235),
-                        Theme.of(context)
-                            .scaffoldBackgroundColor
-                            .withAlpha(0),
-                      ],
-                      stops: const [0, .92, 1],
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                  children: [
+                    title('شكل الأيقونات'),
+                    chips(iconShapes, launcher.shape,
+                        (i) => launcher.change(() => launcher.shape = i)),
+                    if (launcher.shape == 6) ...[
+                      title('الشكل المخصص'),
+                      slide('استدارة الزوايا', launcher.radius, 0, .5,
+                          (v) => launcher.change(() => launcher.radius = v)),
+                      slide('سمك الإطار', launcher.border, 0, 4,
+                          (v) => launcher.change(() => launcher.border = v)),
+                      slide('التوهج', launcher.glow, 0, 14,
+                          (v) => launcher.change(() => launcher.glow = v)),
+                      slide('تصغير الأيقونة', launcher.inset, 0, .2,
+                          (v) => launcher.change(() => launcher.inset = v)),
+                      title('لون الخلفية'),
+                      colors(launcher.backdrop,
+                          (i) => launcher.change(() => launcher.backdrop = i)),
+                      title('لون الإطار والتوهج'),
+                      colors(launcher.borderColor,
+                          (i) => launcher.change(() => launcher.borderColor = i)),
+                    ],
+                    title('الأيقونات الجاهزة والخلفيات'),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.auto_awesome),
+                      title: const Text('الأيقونات الجاهزة والخلفيات'),
+                      subtitle: const Text('اختار أيقونات جاهزة أو خلفية'),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () => showLookStudio(context),
                     ),
-                  ),
-                  child: SizedBox(
-                    height: 430,
-                    child: FittedBox(child: phonePreview()),
-                  ),
+                    title('حزمة أيقونات خارجية'),
+                    iconPacks(context),
+                    title('نمط الأيقونات'),
+                    chips(iconStyles, launcher.iconStyle,
+                        (i) => launcher.change(() => launcher.iconStyle = i)),
+                    title('الحجم والخط'),
+                    slide('حجم الأيقونة', launcher.size, 36, 56,
+                        (v) => launcher.change(() => launcher.size = v)),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('إظهار الأسماء'),
+                      value: launcher.labels,
+                      onChanged: (v) =>
+                          launcher.change(() => launcher.labels = v),
+                    ),
+                    slide('حجم الاسم', launcher.labelSize, 9, 15,
+                        (v) => launcher.change(() => launcher.labelSize = v)),
+                    chips(fontNames, launcher.font,
+                        (i) => launcher.change(() => launcher.font = i)),
+                    title('الشاشة الرئيسية'),
+                    toggle('إخفاء شريط البحث', 'lookHideSearch'),
+                    toggle('إخفاء شريط التنبيهات', 'lookHideStatus'),
+                    toggle('شريط تنبيهات شفاف', 'lookStatusClear', true),
+                    toggle('شريط تنقل شفاف', 'lookNavClear', true),
+                    title('أيقونات شريط التنبيهات'),
+                    chips(const ['تلقائي', 'غامقة', 'فاتحة'],
+                        opts.n('lookDarkIcons', 0),
+                        (i) => opts.set('lookDarkIcons', i)),
+                    title('حذف تطبيق من الشاشة الرئيسية'),
+                    chips(deleteFxNames, opts.n('homeDeleteFx', 0),
+                        (i) => opts.set('homeDeleteFx', i)),
+                    slide('قوة الحركة', opts.d('homeDeletePower', 1), .4, 2,
+                        (v) => opts.set('homeDeletePower', v)),
+                    toggle('إظهار تراجع بعد الحذف', 'lookUndo', true),
+                  ],
                 ),
               ),
             ]),
