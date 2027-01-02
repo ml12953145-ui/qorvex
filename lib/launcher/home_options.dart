@@ -345,9 +345,10 @@ class HomeSettingsPage extends StatelessWidget {
 
   Widget preview() {
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
-    return SizedBox(
-      height: 340,
-      child: Center(
+    return Center(
+      child: SizedBox(
+        width: 180,
+        height: 360,
         child: PhoneFrame(
           colors: gradients[0],
           child: LiveWallpaper(
@@ -359,7 +360,7 @@ class HomeSettingsPage extends StatelessWidget {
               itemCount: opts.columns * opts.rows,
               itemBuilder: (_, i) {
                 final (icon, color, name) = sampleApps[i % sampleApps.length];
-                final s = 34 * opts.d('icon', 1).clamp(.7, 1.3);
+                final s = 26 * opts.d('icon', 1).clamp(.7, 1.3);
                 return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Container(
                     width: s,
@@ -373,7 +374,7 @@ class HomeSettingsPage extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 10 * opts.d('label', 1).clamp(.6, 1.4))),
+                            fontSize: 8 * opts.d('label', 1).clamp(.6, 1.4))),
                 ]);
               },
             ),
