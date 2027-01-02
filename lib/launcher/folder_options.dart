@@ -11,6 +11,7 @@ import 'icon.dart';
 const folderLooks = ['شبكة', 'قائمة', 'مروحة', 'خط', 'إعادة اتصال', 'حي', 'كبير 2×2'];
 const folderShapes = ['تكيفي', 'دائري', 'مربع دائري', 'مربع', 'زهرة', 'منصة', 'سداسي', 'قطرة', 'مستطيل'];
 const folderAnims = ['بدون', 'تكبير', 'تلاشي', 'انزلاق', 'دوران'];
+const folderWaveNames = ['تموّج', 'نبض', 'تأرجح', 'قفز', 'طفو', 'هزّة', 'دوران خفيف', 'جيلي'];
 
 class FolderSettingsPage extends StatelessWidget {
   const FolderSettingsPage({super.key});
@@ -213,16 +214,20 @@ class FolderSettingsPage extends StatelessWidget {
             Positioned(right: w * .12, bottom: h * .12, child: miniApp(3, s * .34)),
             Center(child: CircleAvatar(radius: s * .09, backgroundColor: Colors.white)),
           ]),
-        5 => LiveFx(builder: (t) {
-            final start = (t * 6).floor();
-            return GridView.count(
-              crossAxisCount: 2,
-              padding: EdgeInsets.all(s * .14),
-              mainAxisSpacing: s * .08, crossAxisSpacing: s * .08,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [for (var i = 0; i < 4; i++) miniApp(start + i, s * .3)],
-            );
-          }),
+        5 => () {
+            // Prebuilt once, the ticker only picks one: no rebuild per frame.
+            final grids = [
+              for (var start = 0; start < 6; start++)
+                GridView.count(
+                  crossAxisCount: 2,
+                  padding: EdgeInsets.all(s * .14),
+                  mainAxisSpacing: s * .08, crossAxisSpacing: s * .08,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [for (var i = 0; i < 4; i++) miniApp(start + i, s * .3)],
+                ),
+            ];
+            return LiveFx(builder: (t) => grids[(t * 6).floor() % 6]);
+          }(),
         _ => GridView.count(
             crossAxisCount: 3,
             padding: EdgeInsets.all(s * .12),
@@ -280,12 +285,36 @@ class FolderSettingsPage extends StatelessWidget {
               child: Icon(Icons.lock, size: 12, color: Colors.white)),
         ),
     ]);
+    body = RepaintBoundary(child: body);
     if (opts.b('fWave')) {
       final power = opts.d('fWavePower', 6).clamp(0.0, 14.0);
-      body = LiveFx(builder: (t) => Transform.translate(
-            offset: Offset(0, sin(t * pi * 2) * power),
-            child: Transform.rotate(angle: sin(t * pi * 2) * .02, child: body),
-          ));
+      final mode = opts.n('fWaveMode', 0).clamp(0, 7);
+      // Cache the folder first. Reading body inside the builder made the
+      // animation wrap itself every frame until the page froze.
+      final cached = body;
+      body = LiveFx(builder: (t) {
+        final a = sin(t * pi * 2);
+        final b = cos(t * pi * 2);
+        return switch (mode) {
+          1 => Transform.scale(scale: 1 + a * power / 220, child: cached),
+          2 => Transform.rotate(angle: a * power / 160, child: cached),
+          3 => Transform.translate(
+              offset: Offset(0, -a.abs() * power), child: cached),
+          4 => Transform.translate(
+              offset: Offset(b * power / 2, a * power), child: cached),
+          5 => Transform.translate(
+              offset: Offset(sin(t * pi * 8) * power / 2, 0), child: cached),
+          6 => Transform.rotate(angle: a * power / 90, child: cached),
+          7 => Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.diagonal3Values(
+                  1 + a * power / 160, 1 - a * power / 160, 1),
+              child: cached),
+          _ => Transform.translate(
+              offset: Offset(0, a * power),
+              child: Transform.rotate(angle: a * .02, child: cached)),
+        };
+      });
     }
     return body;
   }
@@ -293,7 +322,6 @@ class FolderSettingsPage extends StatelessWidget {
   // Same template as the other sections: 386x824 phone, live drawer inside.
   Widget preview() {
     final text = hueColor(opts.d('fTextHue', 0), opts.d('fTextSat', 0), opts.d('fTextLight', 1));
-    final accent = hueColor(opts.d('fAccentHue', 280), .9, .65);
     final cols = launcher.columns.clamp(3, 6);
     const boardW = 366.0;
     final cellW = boardW / cols;
@@ -376,25 +404,20 @@ class FolderSettingsPage extends StatelessWidget {
                         left: (fc * cellW + mmX).clamp(0.0, boardW - sc * cellW),
                         top: (fr * rowH + mmY).clamp(0.0, 7 * rowH - sr * rowH),
                         width: sc * cellW, height: sr * rowH,
-                        child: Container(
-                          margin: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: accent, width: 2),
-                            borderRadius: BorderRadius.circular(20),
-                            color: accent.withAlpha(30),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              closedFolder(
-                                (sc * cellW - 14) * opts.d('fFillW', 1).clamp(.6, 1.0),
-                                (sr * rowH - 34) * opts.d('fFillH', 1).clamp(.6, 1.0),
-                              ),
+                        // Fills its cells exactly, same as the real drawer:
+                        // no margin, no fill sliders, no gap around it.
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            closedFolder(
+                              sc * cellW,
+                              sr * rowH - (opts.b('fLabel', true) ? 19 : 0),
+                            ),
+                            if (opts.b('fLabel', true)) ...[
                               const SizedBox(height: 4),
-                              if (opts.b('fLabel', true))
-                                Text('أدواتي', style: TextStyle(fontSize: 11, color: text)),
+                              Text('أدواتي', style: TextStyle(fontSize: 11, color: text)),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ]),
@@ -711,27 +734,18 @@ class FolderSettingsPage extends StatelessWidget {
             ],
           ),
           Text('الإزاحة: س = ${mm(mmX)} ملم، ص = ${mm(mmY)} ملم'),
-          const Divider(),
-          Text('ملء العرض ${percent(opts.d('fFillW', 1).clamp(.6, 1.0))}'),
-          Slider(
-            value: opts.d('fFillW', 1).clamp(.6, 1.0),
-            min: .6, max: 1,
-            onChanged: (v) => opts.set('fFillW', v),
-          ),
-          Text('ملء الطول ${percent(opts.d('fFillH', 1).clamp(.6, 1.0))}'),
-          Slider(
-            value: opts.d('fFillH', 1).clamp(.6, 1.0),
-            min: .6, max: 1,
-            onChanged: (v) => opts.set('fFillH', v),
-          ),
         ]));
   }
 
   List<Widget> newCards() => [
         toggle(Icons.waves, const Color(0xFF22C55E), 'أنيميشن حركة المجلد',
-            'المجلد يتموج وينبض براهو', 'fWave'),
-        slide(Icons.open_in_full, const Color(0xFF22C55E), 'قوة تموج المجلد',
-            'ارتفاع موجة المجلد', 'fWavePower', 6, 0, 14,
+            'المجلد يتحرك براهو بالحركة البتختارها تحت', 'fWave'),
+        pick(Icons.animation, const Color(0xFF22C55E), 'نوع حركة المجلد',
+            'تموّج، نبض، تأرجح، قفز، طفو، هزّة، دوران، جيلي',
+            folderWaveNames, opts.n('fWaveMode', 0).clamp(0, 7),
+            (i) => opts.set('fWaveMode', i)),
+        slide(Icons.open_in_full, const Color(0xFF22C55E), 'قوة حركة المجلد',
+            'قوة الحركة المختارة فوق', 'fWavePower', 6, 0, 14,
             (x) => '${x.round()}'),
         toggle(Icons.schedule, const Color(0xFFF97316), 'لون حسب الوقت',
             'لون الغلاف يتغير مع ساعات اليوم', 'fTimeColor'),
