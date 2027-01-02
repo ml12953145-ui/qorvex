@@ -48,6 +48,7 @@ class HomeOptions extends ChangeNotifier {
     try {
       v = jsonDecode(p.getString('homeopts') ?? '{}');
     } catch (_) {}
+    v.remove('homeEmpty');
     notifyListeners();
   }
 
@@ -342,7 +343,6 @@ class HomeSettingsPage extends StatelessWidget {
   String percent(double x) => '${(x * 100).round()}%';
 
   Widget preview() {
-    final empty = opts.b('homeEmpty');
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
     return Container(
       height: 300,
@@ -353,35 +353,32 @@ class HomeSettingsPage extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(29),
         child: LiveWallpaper(
-          child: empty
-              ? const Center(
-                  child: Icon(Icons.keyboard_arrow_up, size: 54, color: Colors.white70))
-              : GridView.builder(
-                  padding: EdgeInsets.all(pad),
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: opts.columns),
-                  itemCount: opts.columns * opts.rows,
-                  itemBuilder: (_, i) {
-                    final (icon, color, name) = sampleApps[i % sampleApps.length];
-                    final s = 34 * opts.d('icon', 1).clamp(.7, 1.3);
-                    return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Container(
-                        width: s,
-                        height: s,
-                        decoration: ShapeDecoration(
-                            shape: iconShape(s, BorderSide.none), color: color),
-                        child: Icon(icon, size: s * .55, color: Colors.white),
-                      ),
-                      if (opts.b('labelOn', true))
-                        Text(name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 10 * opts.d('label', 1).clamp(.6, 1.4))),
-                    ]);
-                  },
+          child: GridView.builder(
+            padding: EdgeInsets.all(pad),
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: opts.columns),
+            itemCount: opts.columns * opts.rows,
+            itemBuilder: (_, i) {
+              final (icon, color, name) = sampleApps[i % sampleApps.length];
+              final s = 34 * opts.d('icon', 1).clamp(.7, 1.3);
+              return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Container(
+                  width: s,
+                  height: s,
+                  decoration: ShapeDecoration(
+                      shape: iconShape(s, BorderSide.none), color: color),
+                  child: Icon(icon, size: s * .55, color: Colors.white),
                 ),
+                if (opts.b('labelOn', true))
+                  Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 10 * opts.d('label', 1).clamp(.6, 1.4))),
+              ]);
+            },
+          ),
         ),
       ),
     );
@@ -398,9 +395,6 @@ class HomeSettingsPage extends StatelessWidget {
               children: [
                 preview(),
                 const SizedBox(height: 16),
-                toggle(Icons.crop_square, const Color(0xFF0EA5A4),
-                    'الشاشة الرئيسية فارغة',
-                    'كل الصفحات فاضية للتصميم، والتطبيقات من الدرج بس', 'homeEmpty'),
                 pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
                     'عدد الخانات في الصف الواحد، من 1 إلى 10',
                     [for (var i = 1; i <= 10; i++) '$i'], opts.columns - 1,
