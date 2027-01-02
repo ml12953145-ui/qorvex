@@ -17,6 +17,7 @@ import '../launcher/settings_screen.dart';
 const channel = MethodChannel('qorvex/apps');
 const folderShapeNames = ['تكيفي', 'دائري', 'مربع دائري', 'مربع', 'زهرة', 'منصة', 'سداسي', 'قطرة', 'مستطيل'];
 const folderAnimNames = ['بدون', 'تكبير', 'تلاشي', 'انزلاق', 'دوران'];
+const folderWaveNames = ['تموّج', 'نبض', 'تأرجح', 'قفز', 'طفو', 'هزّة', 'دوران خفيف', 'جيلي'];
 
 class Apps extends StatefulWidget {
   const Apps({super.key, required this.store, this.onClose});
@@ -409,13 +410,6 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
               child: Icon(Icons.lock, size: 12, color: Colors.white)),
         ),
     ]);
-    if (opts.b('fLiveSize')) {
-      // Grows up to the cell size, never over the neighbours.
-      picture = Transform.scale(
-        scale: .78 + min(inside.length, 12) / 12 * .22,
-        child: picture,
-      );
-    }
     if (opts.b('fTilt')) {
       picture = Transform(
         alignment: Alignment.center,
@@ -437,12 +431,31 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
     );
     if (opts.b('fWave')) {
       final power = opts.d('fWavePower', 6).clamp(0.0, 14.0);
+      final mode = opts.n('fWaveMode', 0).clamp(0, 7);
       final cached = whole;
-      whole = LiveFx(builder: (t) => Transform.translate(
-            offset: Offset(0, sin(t * pi * 2) * power),
-            child: Transform.rotate(
-                angle: sin(t * pi * 2) * .02, child: cached),
-          ));
+      whole = LiveFx(builder: (t) {
+        final a = sin(t * pi * 2);
+        final b = cos(t * pi * 2);
+        return switch (mode) {
+          1 => Transform.scale(scale: 1 + a * power / 220, child: cached),
+          2 => Transform.rotate(angle: a * power / 160, child: cached),
+          3 => Transform.translate(
+              offset: Offset(0, -a.abs() * power), child: cached),
+          4 => Transform.translate(
+              offset: Offset(b * power / 2, a * power), child: cached),
+          5 => Transform.translate(
+              offset: Offset(sin(t * pi * 8) * power / 2, 0), child: cached),
+          6 => Transform.rotate(angle: a * power / 90, child: cached),
+          7 => Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.diagonal3Values(
+                  1 + a * power / 160, 1 - a * power / 160, 1),
+              child: cached),
+          _ => Transform.translate(
+              offset: Offset(0, a * power),
+              child: Transform.rotate(angle: a * .02, child: cached)),
+        };
+      });
     }
     if (!opts.b('fSwallow')) return whole;
     final cached = whole;
@@ -663,10 +676,10 @@ class _AppsState extends State<Apps> with WidgetsBindingObserver {
                 2 *
                 (columns - spanC))
             .round();
-    final fillW = (spanC * cellW - 14) * opts.d('fFillW', 1).clamp(.6, 1.0);
-    // Leave room for the folder name so it never covers the row below.
-    final fillH = (spanR * rowH - (labels ? 54 : 10)) *
-        opts.d('fFillH', 1).clamp(.6, 1.0);
+    // The folder fills its cells exactly: same width and height as the
+    // app arrangement area it sits on, no gap around it.
+    final fillW = spanC * cellW;
+    final fillH = spanR * rowH - (labels ? launcher.labelSize + 12 : 0);
 
     bool inFolder(int r, int c) =>
         hasFolder &&
