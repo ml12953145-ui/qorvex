@@ -70,27 +70,30 @@ class HomeOptions extends ChangeNotifier {
 }
 
 // Search bar background: one color, 3-color gradient, or a phone photo.
+// If photo mode has no usable file, fall back to the gradient instead of
+// showing an empty bar.
 BoxDecoration barDecoration({bool shadow = false}) {
   final alpha = (255 * (1 - opts.d('clear', .4).clamp(0.0, 1.0))).round();
-  final c1 = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
+  final c1 = hueColor(opts.d('bgHue', 260), opts.d('bgSat', .7), opts.d('bgLight', .35));
   final c2 = hueColor(opts.d('bgHue2', 190), opts.d('bgSat2', .7), opts.d('bgLight2', .4));
   final c3 = hueColor(opts.d('bgHue3', 320), opts.d('bgSat3', .7), opts.d('bgLight3', .45));
   final fg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
   final wire = opts.b('wire');
   final mode = opts.barBgMode;
   final image = opts.barBgImage;
+  final hasImage = mode == 2 && image.isNotEmpty && File(image).existsSync();
   final angle = opts.n('bgAngle', 0).clamp(0, 3);
   final mix = opts.d('bgMix', .5).clamp(.15, .85);
   return BoxDecoration(
     color: wire || mode != 0 ? null : c1.withAlpha(alpha),
-    gradient: wire || mode != 1
+    gradient: wire || mode == 0 || hasImage
         ? null
         : LinearGradient(
             begin: [Alignment.centerLeft, Alignment.topLeft, Alignment.topCenter, Alignment.bottomLeft][angle],
             end: [Alignment.centerRight, Alignment.bottomRight, Alignment.bottomCenter, Alignment.topRight][angle],
             colors: [c1.withAlpha(alpha), c3.withAlpha(alpha), c2.withAlpha(alpha)],
             stops: [0, mix, 1]),
-    image: wire || mode != 2 || image.isEmpty
+    image: wire || !hasImage
         ? null
         : DecorationImage(
             image: FileImage(File(image)),
@@ -424,12 +427,13 @@ class HomeSettingsPage extends StatelessWidget {
 
   Widget bgImageCard() {
     final image = opts.barBgImage;
+    final ok = image.isNotEmpty && File(image).existsSync();
     return card(
       Icons.photo_library,
       const Color(0xFFEC4899),
       'صورة خلفية الشريط',
-      image.isEmpty ? 'اختر صورة من تلفونك' : 'الصورة شغالة، الشفافية والتعتيم بيتحكموا فيها',
-      trailing: image.isEmpty
+      ok ? 'الصورة شغالة، الشفافية والتعتيم بيتحكموا فيها' : 'مافي صورة صالحة، اختر صورة من تلفونك',
+      trailing: !ok
           ? null
           : ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -439,7 +443,7 @@ class HomeSettingsPage extends StatelessWidget {
         Expanded(
           child: FilledButton.icon(
             icon: const Icon(Icons.image),
-            label: Text(image.isEmpty ? 'اختيار صورة' : 'تغيير الصورة'),
+            label: Text(ok ? 'تغيير الصورة' : 'اختيار صورة'),
             onPressed: () async {
               final path =
                   await designChannel.invokeMethod<String>('pickImage');
@@ -459,7 +463,6 @@ class HomeSettingsPage extends StatelessWidget {
     );
   }
 
-  // Phone template, copied exactly from search_options.dart.
   Widget preview(BuildContext context) {
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
     final barFg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
@@ -618,7 +621,7 @@ class HomeSettingsPage extends StatelessWidget {
                         barBgModes, opts.barBgMode,
                         (i) => opts.set('bgMode', i)),
                     if (opts.barBgMode == 0)
-                      palette('لون الشريط', 'bgHue', 'bgSat', 'bgLight', 0, 0, 0),
+                      palette('لون الشريط', 'bgHue', 'bgSat', 'bgLight', 260, .7, .35),
                     if (opts.barBgMode == 1) ...[
                       palette('اللون الأول', 'bgHue', 'bgSat', 'bgLight', 260, .7, .35),
                       palette('اللون الأوسط المتراكب', 'bgHue3', 'bgSat3', 'bgLight3', 320, .7, .45),
