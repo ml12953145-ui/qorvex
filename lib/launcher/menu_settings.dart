@@ -82,6 +82,9 @@ class SettingsSections extends StatelessWidget {
       (Icons.palette, 'الشكل والمظهر', () => push(const AppearanceSettingsPage())),
       (Icons.format_paint, 'السمات', () => push(Themes(store: store))),
       (Icons.wallpaper, 'الخلفية', () => push(const WallpaperSettingsPage())),
+      (Icons.auto_awesome, 'الإبداع', () => push(Scaffold(
+          appBar: AppBar(title: const Text('الإبداع')),
+          body: const Center(child: Text('لسه فاضي، بنجيهو في النهاية'))))),
       (Icons.dashboard, 'الخلاصة', () => push(Scaffold(
           appBar: AppBar(title: const Text('الخلاصة')), body: const InfoPage()))),
       (Icons.gesture, 'الإيماءات', () => push(const GestureSettingsPage())),
