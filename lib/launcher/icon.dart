@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core.dart';
 import 'config.dart';
 import 'home_options.dart';
+import 'look_studio.dart';
 
 const backdrops = [
   Colors.transparent, Colors.white, Colors.black, Color(0xFF8B2CF5),
@@ -544,11 +545,6 @@ class AppearanceSettingsPage extends StatelessWidget {
               ListView(
                 padding: const EdgeInsets.fromLTRB(12, 452, 12, 24),
                 children: [
-                  title('حزمة أيقونات خارجية'),
-                  iconPacks(context),
-                  title('نمط الأيقونات'),
-                  chips(iconStyles, launcher.iconStyle,
-                      (i) => launcher.change(() => launcher.iconStyle = i)),
                   title('شكل الأيقونات'),
                   chips(iconShapes, launcher.shape,
                       (i) => launcher.change(() => launcher.shape = i)),
@@ -569,6 +565,20 @@ class AppearanceSettingsPage extends StatelessWidget {
                     colors(launcher.borderColor,
                         (i) => launcher.change(() => launcher.borderColor = i)),
                   ],
+                  title('الأيقونات الجاهزة والخلفيات'),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.auto_awesome),
+                    title: const Text('الأيقونات الجاهزة والخلفيات'),
+                    subtitle: const Text('اختار أيقونات جاهزة أو خلفية'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => showLookStudio(context),
+                  ),
+                  title('حزمة أيقونات خارجية'),
+                  iconPacks(context),
+                  title('نمط الأيقونات'),
+                  chips(iconStyles, launcher.iconStyle,
+                      (i) => launcher.change(() => launcher.iconStyle = i)),
                   title('الحجم والخط'),
                   slide('حجم الأيقونة', launcher.size, 36, 56,
                       (v) => launcher.change(() => launcher.size = v)),
