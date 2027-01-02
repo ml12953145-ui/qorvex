@@ -386,17 +386,17 @@ class AppearanceSettingsPage extends StatelessWidget {
       ]);
 
   // External icon packs installed on the phone, from the native side.
-  Widget iconPacks(BuildContext context) => FutureBuilder<List>(
-        future: designChannel.invokeListMethod('iconPacks'),
+  Widget iconPacks(BuildContext context) => FutureBuilder<List<dynamic>?>(
+        future: designChannel.invokeListMethod<dynamic>('iconPacks'),
         builder: (context, snap) {
-          if (!snap.hasData) {
+          if (snap.connectionState != ConnectionState.done) {
             return const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Text('بفتش عن حزم الأيقونات…',
                   style: TextStyle(color: Colors.white54)),
             );
           }
-          final packs = snap.data!;
+          final packs = snap.data ?? [];
           Future<void> pick(String pkg) async {
             await designChannel.invokeMethod(
                 'setIconPack', pkg.isEmpty ? null : pkg);
