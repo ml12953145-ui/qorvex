@@ -15,7 +15,6 @@ const folderAnims = ['بدون', 'تكبير', 'تلاشي', 'انزلاق', 'د
 class FolderSettingsPage extends StatelessWidget {
   const FolderSettingsPage({super.key});
 
-  // Current size and place, shared by the board and the template.
   int get spanC => opts.n('fSpanC', 0) > 0
       ? opts.n('fSpanC', 2).clamp(1, 4)
       : (opts.d('fW', 1).clamp(.6, 2.2)).ceil().clamp(1, 4);
@@ -103,18 +102,26 @@ class FolderSettingsPage extends StatelessWidget {
     final color = hueColor(opts.d(hueKey, hue), opts.d(satKey, sat), opts.d(lightKey, light));
     Widget bar(String label, String k, double def, double max, List<Color> colors) => Row(children: [
           SizedBox(width: 52, child: Text(label, style: const TextStyle(fontSize: 12))),
-          Expanded(child: Stack(alignment: Alignment.center, children: [
-            Container(
-              height: 14,
-              margin: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  gradient: LinearGradient(colors: colors)),
-            ),
-            Slider(value: opts.d(k, def).clamp(0.0, max), min: 0, max: max,
-                activeColor: Colors.transparent, inactiveColor: Colors.transparent,
-                onChanged: (v) => opts.set(k, v)),
-          ])),
+          Expanded(child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Stack(alignment: Alignment.center, children: [
+              Container(
+                height: 14,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(7),
+                    gradient: LinearGradient(colors: colors)),
+              ),
+              Slider(value: opts.d(k, def).clamp(0.0, max), min: 0, max: max,
+                  activeColor: Colors.transparent, inactiveColor: Colors.transparent,
+                  onChanged: (v) async {
+                    await opts.set(k, v);
+                    if (k == hueKey && opts.d(satKey, sat) < .05) {
+                      await opts.set(satKey, .7);
+                    }
+                  }),
+            ]),
+          )),
         ]);
     return card(Icons.color_lens, color, title, 'لوحة ألوان حرة، اختر أي لون',
         trailing: CircleAvatar(radius: 18, backgroundColor: color),
@@ -226,7 +233,7 @@ class FolderSettingsPage extends StatelessWidget {
       };
     }
     final r = look == 6 ? s * .16 : shapeRadius(s);
-    return Stack(clipBehavior: Clip.none, children: [
+    Widget body = Stack(clipBehavior: Clip.none, children: [
       Container(
         width: w, height: h,
         clipBehavior: Clip.antiAlias,
@@ -257,6 +264,15 @@ class FolderSettingsPage extends StatelessWidget {
             child: const Text('9', style: TextStyle(fontSize: 11, color: Colors.white)),
           ),
         ),
+      if (opts.b('fNotif'))
+        const Positioned(
+          top: -6, left: -6,
+          child: CircleAvatar(
+            radius: 11,
+            backgroundColor: Colors.red,
+            child: Text('3', style: TextStyle(fontSize: 11, color: Colors.white)),
+          ),
+        ),
       if (opts.b('fLock'))
         const Positioned(
           bottom: -6, right: -6,
@@ -264,9 +280,17 @@ class FolderSettingsPage extends StatelessWidget {
               child: Icon(Icons.lock, size: 12, color: Colors.white)),
         ),
     ]);
+    if (opts.b('fWave')) {
+      final power = opts.d('fWavePower', 6).clamp(0.0, 14.0);
+      body = LiveFx(builder: (t) => Transform.translate(
+            offset: Offset(0, sin(t * pi * 2) * power),
+            child: Transform.rotate(angle: sin(t * pi * 2) * .02, child: body),
+          ));
+    }
+    return body;
   }
 
-  // The whole drawer in the template, folder in its exact rectangle.
+  // Same template as the other sections: 386x824 phone, live drawer inside.
   Widget preview() {
     final text = hueColor(opts.d('fTextHue', 0), opts.d('fTextSat', 0), opts.d('fTextLight', 1));
     final accent = hueColor(opts.d('fAccentHue', 280), .9, .65);
@@ -278,6 +302,9 @@ class FolderSettingsPage extends StatelessWidget {
     final sr = spanR;
     final fr = folderRow.clamp(0, 6);
     final fc = folderCol(cols);
+    // Millimetre offset, scaled to the template (1mm = 6.3dp on device).
+    final mmX = opts.d('fMmX', 0) * 5;
+    final mmY = opts.d('fMmY', 0) * 5;
 
     bool inFolder(int r, int c) =>
         r >= fr && r < fr + sr && c >= fc && c < fc + sc;
@@ -310,7 +337,7 @@ class FolderSettingsPage extends StatelessWidget {
 
     return FittedBox(
       child: SizedBox(
-        width: 386, height: 700,
+        width: 386, height: 824,
         child: Directionality(
           textDirection: TextDirection.ltr,
           child: Container(
@@ -325,27 +352,29 @@ class FolderSettingsPage extends StatelessWidget {
               borderRadius: BorderRadius.circular(44),
               child: LiveWallpaper(
                 child: Column(children: [
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 34),
                   Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 16),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    height: 52,
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
                     decoration: BoxDecoration(
                       color: Colors.white.withAlpha(35),
-                      borderRadius: BorderRadius.circular(30),
+                      borderRadius: BorderRadius.circular(26),
                     ),
                     child: Row(children: [
-                      Icon(Icons.search, size: 18, color: text),
-                      const SizedBox(width: 8),
-                      Text('ابحث عن تطبيق', style: TextStyle(fontSize: 13, color: text)),
+                      Icon(Icons.search, color: text),
+                      const SizedBox(width: 10),
+                      Text('ابحث عن تطبيق...',
+                          style: TextStyle(color: text, fontSize: 16)),
                     ]),
                   ),
-                  const SizedBox(height: 10),
                   SizedBox(
                     width: boardW, height: 7 * rowH,
-                    child: Stack(children: [
+                    child: Stack(clipBehavior: Clip.none, children: [
                       ...placed,
                       Positioned(
-                        left: fc * cellW, top: fr * rowH,
+                        left: (fc * cellW + mmX).clamp(0.0, boardW - sc * cellW),
+                        top: (fr * rowH + mmY).clamp(0.0, 7 * rowH - sr * rowH),
                         width: sc * cellW, height: sr * rowH,
                         child: Container(
                           margin: const EdgeInsets.all(2),
@@ -370,6 +399,21 @@ class FolderSettingsPage extends StatelessWidget {
                       ),
                     ]),
                   ),
+                  const Spacer(),
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                        color: Colors.white12, borderRadius: BorderRadius.circular(24)),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                      for (var i = 0; i < 4; i++) miniApp(i, 46),
+                    ]),
+                  ),
+                  Container(
+                      width: 120, height: 5,
+                      margin: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          color: Colors.white54, borderRadius: BorderRadius.circular(3))),
                 ]),
               ),
             ),
@@ -506,9 +550,49 @@ class FolderSettingsPage extends StatelessWidget {
         ]));
   }
 
-  // Full control: size in cells and rows, place in row and column.
+  Widget autoFolders(BuildContext context) => card(
+        Icons.folder_copy,
+        const Color(0xFF0EA5A4),
+        'مجلدات تلقائية',
+        'يصنف تطبيقاتك براهو: ألعاب، تواصل، صور، إنتاجية...',
+        child: Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              icon: const Icon(Icons.auto_fix_high),
+              label: const Text('صنّف تطبيقاتي'),
+              onPressed: () async {
+                await loadApps();
+                final n = await launcher.organize();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(n == 0
+                          ? 'ما لقيت تطبيقات جديدة أصنفها'
+                          : 'اتصنف $n تطبيق في مجلدات')));
+                }
+              },
+            ),
+          ),
+          if (launcher.previous != null) ...[
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.undo),
+              label: const Text('تراجع'),
+              onPressed: () => launcher.undo(),
+            ),
+          ],
+        ]),
+      );
+
+  // Size in cells and rows, place in row and column,
+  // then free millimetre nudging: arrows move one step,
+  // plus and minus change the step one by one, no ceiling.
   Widget controlBoard() {
     final cols = launcher.columns.clamp(3, 6);
+    final step = opts.n('fStep', 1);
+    final mmX = opts.d('fMmX', 0);
+    final mmY = opts.d('fMmY', 0);
+    String mm(double v) =>
+        v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
     Widget stepper(String label, int value, int min, int max, String key) =>
         Row(children: [
           Expanded(child: Text(label)),
@@ -531,12 +615,19 @@ class FolderSettingsPage extends StatelessWidget {
           icon: Icon(icon, size: 30),
           onPressed: onTap,
         );
+    Widget align(IconData icon, String tip, VoidCallback onTap) => IconButton.filledTonal(
+          icon: Icon(icon, size: 24),
+          tooltip: tip,
+          onPressed: onTap,
+        );
     return card(Icons.open_with, const Color(0xFF22C55E), 'حجم ومكان المجلد',
-        'تحكم كامل: خانات وصفوف للحجم، وصف وعمود للمكان',
+        'خانات وصفوف للحجم، وبعدها تحريك حر بالمليمتر',
         child: Column(children: [
           stepper('العرض بالخانات', spanC, 1, cols, 'fSpanC'),
           stepper('الطول بالصفوف', spanR, 1, 4, 'fSpanR'),
           const Divider(),
+          const Text('المكان بالصف والعمود',
+              style: TextStyle(fontWeight: FontWeight.bold)),
           arrow(Icons.keyboard_arrow_up,
               () => opts.set('fRow', (folderRow - 1).clamp(0, 30))),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -556,6 +647,71 @@ class FolderSettingsPage extends StatelessWidget {
           Text('المكان: صف ${folderRow + 1}، عمود ${folderCol(cols) + 1}   '
               'الحجم: $spanC × $spanR'),
           const Divider(),
+          const Text('تحريك حر بالمليمتر',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Text('الخطوة'),
+            IconButton.filledTonal(
+              icon: const Icon(Icons.remove),
+              onPressed: () => opts.set('fStep', max(1, step - 1)),
+            ),
+            SizedBox(
+              width: 76,
+              child: Text('$step ملم',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            IconButton.filledTonal(
+              icon: const Icon(Icons.add),
+              onPressed: () => opts.set('fStep', step + 1),
+            ),
+          ]),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(children: [
+                arrow(Icons.keyboard_arrow_up,
+                    () => opts.set('fMmY', mmY - step)),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  arrow(Icons.keyboard_arrow_left,
+                      () => opts.set('fMmX', mmX - step)),
+                  const SizedBox(width: 8),
+                  arrow(Icons.my_location, () async {
+                    await opts.set('fMmX', 0.0);
+                    await opts.set('fMmY', 0.0);
+                  }),
+                  const SizedBox(width: 8),
+                  arrow(Icons.keyboard_arrow_right,
+                      () => opts.set('fMmX', mmX + step)),
+                ]),
+                arrow(Icons.keyboard_arrow_down,
+                    () => opts.set('fMmY', mmY + step)),
+              ]),
+              const SizedBox(width: 20),
+              Column(children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  align(Icons.align_horizontal_left, 'يلصق شمال',
+                      () => opts.set('fMmX', -999.0)),
+                  align(Icons.align_horizontal_center, 'يتوسط أفقي',
+                      () => opts.set('fMmX', 0.0)),
+                  align(Icons.align_horizontal_right, 'يلصق يمين',
+                      () => opts.set('fMmX', 999.0)),
+                ]),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  align(Icons.align_vertical_top, 'يلصق فوق',
+                      () => opts.set('fMmY', -999.0)),
+                  align(Icons.align_vertical_center, 'يتوسط عمودي',
+                      () => opts.set('fMmY', 0.0)),
+                  align(Icons.align_vertical_bottom, 'يلصق تحت',
+                      () => opts.set('fMmY', 999.0)),
+                ]),
+              ]),
+            ],
+          ),
+          Text('الإزاحة: س = ${mm(mmX)} ملم، ص = ${mm(mmY)} ملم'),
+          const Divider(),
           Text('ملء العرض ${percent(opts.d('fFillW', 1).clamp(.6, 1.0))}'),
           Slider(
             value: opts.d('fFillW', 1).clamp(.6, 1.0),
@@ -570,6 +726,32 @@ class FolderSettingsPage extends StatelessWidget {
           ),
         ]));
   }
+
+  List<Widget> newCards() => [
+        toggle(Icons.waves, const Color(0xFF22C55E), 'أنيميشن حركة المجلد',
+            'المجلد يتموج وينبض براهو', 'fWave'),
+        slide(Icons.open_in_full, const Color(0xFF22C55E), 'قوة تموج المجلد',
+            'ارتفاع موجة المجلد', 'fWavePower', 6, 0, 14,
+            (x) => '${x.round()}'),
+        toggle(Icons.schedule, const Color(0xFFF97316), 'لون حسب الوقت',
+            'لون الغلاف يتغير مع ساعات اليوم', 'fTimeColor'),
+        toggle(Icons.star, const Color(0xFFFFC53D), 'غلاف أذكى تطبيق',
+            'وش المجلد أيقونة أكثر تطبيق بتستعملو جواهو', 'fSmartFace'),
+        toggle(Icons.visibility, const Color(0xFF38BDF8), 'نظرة خاطفة',
+            'ضغطة مطولة تكبر المجلد وتوريك الجواهو بدون فتح', 'fPeek'),
+        toggle(Icons.input, const Color(0xFF8B2CF5), 'ابتلاع التطبيقات',
+            'اسحب تطبيق فوق المجلد فيبتلعو', 'fSwallow'),
+        toggle(Icons.threed_rotation, const Color(0xFFEC4899), 'ميلان ثلاثي',
+            'المجلد يميل مع تمريرك زي بطاقة حقيقية', 'fTilt'),
+        toggle(Icons.notifications, const Color(0xFFEF4444), 'شارة إشعارات',
+            'عدد إشعارات تطبيقات المجلد على ركنو', 'fNotif'),
+        toggle(Icons.blur_on, const Color(0xFF64748B), 'زجاجي ضبابي',
+            'غلاف شفاف يوري الخلفية وراهو مموّهة', 'fGlass'),
+        toggle(Icons.open_in_full, const Color(0xFF0EA5A4), 'حجم حي',
+            'المجلد يكبر ويصغر حسب عدد تطبيقاته', 'fLiveSize'),
+        toggle(Icons.lock_clock, const Color(0xFF1F2937), 'قفل ذكي',
+            'المجلد المقفول يرجع يقفل براهو بعد كل فتح', 'fSmartLock'),
+      ];
 
   List<Widget> coverCards(BuildContext context) => [
         pick(Icons.auto_awesome, const Color(0xFFEC4899), 'غلاف المجلد الحي',
@@ -592,10 +774,10 @@ class FolderSettingsPage extends StatelessWidget {
             'اختر وش المجلد', coverEmojis, opts.n('fEmoji', 0),
             (i) => opts.set('fEmoji', i)),
         card(Icons.photo_library, const Color(0xFF0EA5A4), 'صورة الغلاف',
-            'صورة من الاستوديو لعرض الصور الحي',
+            'صورة أو GIF متحرك من الاستوديو للغلاف الحي',
             child: FilledButton.icon(
               icon: const Icon(Icons.photo),
-              label: const Text('اختر صورة'),
+              label: const Text('اختر صورة أو GIF'),
               onPressed: () async {
                 try {
                   final path = await const MethodChannel('qorvex/apps')
@@ -653,15 +835,18 @@ class FolderSettingsPage extends StatelessWidget {
             if (opts.n('fTemp', 32) != temp) {
               Future.microtask(() => opts.set('fTemp', temp));
             }
+            final bg = Theme.of(context).scaffoldBackgroundColor;
             final phoneH = MediaQuery.sizeOf(context).height * 0.52;
             return SafeArea(
               child: Stack(children: [
                 Positioned.fill(
                   child: ListView(
-                    padding: EdgeInsets.fromLTRB(12, phoneH + 8, 12, 24),
+                    padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
                     children: [
                       myFolders(context),
+                      autoFolders(context),
                       controlBoard(),
+                      ...newCards(),
                       pick(Icons.folder_open, const Color(0xFFF59E0B), 'مظهر أيقونة المجلد',
                           'شبكة، قائمة، مروحة، خط، حي، أو كبير 2×2 زي شاومي',
                           folderLooks, opts.n('fLook', 0), (i) => opts.set('fLook', i)),
@@ -713,7 +898,18 @@ class FolderSettingsPage extends StatelessWidget {
                 ),
                 Positioned(
                   top: 0, left: 0, right: 0, height: phoneH,
-                  child: preview(),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [bg, bg, bg.withAlpha(0)],
+                          stops: const [0, 0.82, 1]),
+                    ),
+                    child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 26),
+                        child: Center(child: preview())),
+                  ),
                 ),
               ]),
             );
