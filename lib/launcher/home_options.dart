@@ -350,7 +350,7 @@ class HomeSettingsPage extends StatelessWidget {
         width: 180,
         height: 360,
         child: PhoneFrame(
-          colors: gradients[0],
+          colors: const [Color(0xFF3B1D6E), Color(0xFF0B0B12)],
           child: LiveWallpaper(
             child: GridView.builder(
               padding: EdgeInsets.all(pad),
