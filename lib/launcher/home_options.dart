@@ -348,87 +348,119 @@ class HomeSettingsPage extends StatelessWidget {
 
   String percent(double x) => '${(x * 100).round()}%';
 
-  Widget preview() {
+  // Phone template, copied exactly from search_options.dart.
+  Widget preview(BuildContext context) {
     final pad = opts.d('pad', 8).clamp(0.0, 32.0);
     final alpha = (255 * (1 - opts.d('clear', .4))).round();
     final barBg = hueColor(opts.d('bgHue', 0), opts.d('bgSat', 0), opts.d('bgLight', 0));
     final barFg = hueColor(opts.d('textHue', 0), opts.d('textSat', 0), opts.d('textLight', 1));
-    return Center(
-      child: Container(
-        width: 205,
-        height: 420,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: Colors.black,
-          borderRadius: BorderRadius.circular(44),
-          border: Border.all(color: Colors.white24, width: 1.5),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(40),
-          child: LiveWallpaper(
-            child: Column(children: [
-              Container(
-                width: 12,
-                height: 12,
-                margin: const EdgeInsets.only(top: 8),
+    Widget button(double top, double height, {required bool left}) =>
+        Positioned(
+            top: top,
+            left: left ? 0 : null,
+            right: left ? null : 0,
+            child: Container(
+                width: 5,
+                height: height,
                 decoration: BoxDecoration(
-                    color: Colors.black,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white24)),
-              ),
-              Expanded(
-                child: GridView.builder(
-                  padding: EdgeInsets.all(pad),
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: opts.columns),
-                  itemCount: opts.columns * opts.rows,
-                  itemBuilder: (_, i) {
-                    final (icon, color, name) = sampleApps[i % sampleApps.length];
-                    final s = 22 * opts.d('icon', 1).clamp(.7, 1.3);
-                    return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Container(
-                        width: s,
-                        height: s,
-                        decoration: ShapeDecoration(
-                            shape: iconShape(s, BorderSide.none), color: color),
-                        child: Icon(icon, size: s * .55, color: Colors.white),
+                    color: const Color(0xFF5B5B66),
+                    borderRadius: BorderRadius.circular(3))));
+    return FittedBox(
+      child: SizedBox(
+        width: 386,
+        height: 824,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(children: [
+            button(170, 56, left: true),
+            button(240, 90, left: true),
+            button(220, 110, left: false),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(56),
+                  border:
+                      Border.all(color: const Color(0xFF6E6E7A), width: 4)),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(44),
+                child: LiveWallpaper(
+                  child: Column(children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
+                      child: Stack(alignment: Alignment.center, children: [
+                        Row(children: [
+                          Text(TimeOfDay.now().format(context),
+                              style: const TextStyle(fontSize: 13)),
+                          const Spacer(),
+                          const Icon(Icons.wifi, size: 15),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.battery_full, size: 15),
+                        ]),
+                        const CircleAvatar(
+                            radius: 9, backgroundColor: Colors.black),
+                      ]),
+                    ),
+                    Expanded(
+                      child: GridView.builder(
+                        padding: EdgeInsets.all(pad * 1.5),
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: opts.columns, mainAxisExtent: 92),
+                        itemCount: opts.columns * opts.rows,
+                        itemBuilder: (_, i) {
+                          final (icon, color, name) = sampleApps[i % sampleApps.length];
+                          final s = 42 * opts.d('icon', 1).clamp(.7, 1.3);
+                          return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Container(
+                              width: s,
+                              height: s,
+                              decoration: ShapeDecoration(
+                                  shape: iconShape(s, BorderSide.none), color: color),
+                              child: Icon(icon, size: s * .55, color: Colors.white),
+                            ),
+                            if (opts.b('labelOn', true))
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(3, 5, 3, 0),
+                                child: Text(name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 13 * opts.d('label', 1).clamp(.6, 1.4))),
+                              ),
+                          ]);
+                        },
                       ),
-                      if (opts.b('labelOn', true))
-                        Text(name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 7 * opts.d('label', 1).clamp(.6, 1.4))),
-                    ]);
-                  },
+                    ),
+                    Container(
+                      height: 56 * opts.d('searchSize', 1).clamp(.7, 1.5),
+                      margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      decoration: BoxDecoration(
+                        color: opts.b('wire') ? Colors.transparent : barBg.withAlpha(alpha),
+                        borderRadius: BorderRadius.circular(opts.d('radius', 22)),
+                        border: Border.all(color: opts.b('wire') ? barFg : Colors.white24),
+                      ),
+                      child: Row(children: [
+                        const Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.bold, fontSize: 24)),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text('البحث هنا...', style: TextStyle(color: barFg.withAlpha(180), fontSize: 18))),
+                        Icon(Icons.mic, color: barFg, size: 26),
+                      ]),
+                    ),
+                    Container(
+                        width: 120,
+                        height: 5,
+                        margin: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                            color: Colors.white54,
+                            borderRadius: BorderRadius.circular(3))),
+                  ]),
                 ),
               ),
-              Container(
-                height: 30 * opts.d('searchSize', 1).clamp(.7, 1.5),
-                margin: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: opts.b('wire') ? Colors.transparent : barBg.withAlpha(alpha),
-                  borderRadius: BorderRadius.circular(opts.d('radius', 22)),
-                  border: Border.all(color: opts.b('wire') ? barFg : Colors.white24),
-                ),
-                child: Row(children: [
-                  const Text('G', style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.bold, fontSize: 13)),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text('البحث هنا...', style: TextStyle(color: barFg.withAlpha(180), fontSize: 10))),
-                  Icon(Icons.mic, color: barFg, size: 14),
-                ]),
-              ),
-              Container(
-                width: 72,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                    color: Colors.white70, borderRadius: BorderRadius.circular(2)),
-              ),
-            ]),
-          ),
+            ),
+          ]),
         ),
       ),
     );
@@ -439,16 +471,15 @@ class HomeSettingsPage extends StatelessWidget {
         appBar: AppBar(title: const Text('الشاشة الرئيسية')),
         body: ListenableBuilder(
           listenable: Listenable.merge([opts, launcher]),
-          builder: (context, _) => SafeArea(
-            child: Column(children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                child: preview(),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-                  children: [
+          builder: (context, _) {
+            final bg = Theme.of(context).scaffoldBackgroundColor;
+            final phoneH = MediaQuery.sizeOf(context).height * 0.52;
+            return SafeArea(
+              child: Stack(children: [
+                Positioned.fill(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(12, phoneH - 28, 12, 24),
+                    children: [
                     pick(Icons.view_column, const Color(0xFF0EA5A4), 'أعمدة الشبكة',
                         'عدد الخانات في الصف الواحد، من 1 إلى 10',
                         [for (var i = 1; i <= 10; i++) '$i'], opts.columns - 1,
@@ -534,11 +565,27 @@ class HomeSettingsPage extends StatelessWidget {
                         'تداخل المصغرات', 'السماح للمصغرات بالتداخل', 'overlap'),
                     toggle(Icons.padding, const Color(0xFF0EA5A4), 'تداخل الحشو',
                         'السماح بالتداخل مع حشو الشبكة', 'overlapPad'),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ]),
-          ),
+                Positioned(
+                  top: 0, left: 0, right: 0, height: phoneH,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [bg, bg, bg.withAlpha(0)],
+                          stops: const [0, 0.82, 1]),
+                    ),
+                    child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 26),
+                        child: Center(child: preview(context))),
+                  ),
+                ),
+              ]),
+            );
+          },
         ),
       );
 }
