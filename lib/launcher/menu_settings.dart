@@ -1,68 +1,202 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../data/store.dart';
+import '../features/onboarding.dart';
+import '../studios/info.dart';
 import 'apps_options.dart';
-import 'design_options.dart';
+import 'config.dart';
 import 'dock_options.dart';
+import 'folder_options.dart';
 import 'gesture_options.dart';
 import 'home_options.dart';
-import 'icon_options.dart';
+import 'icon.dart';
+import 'look_studio.dart';
+import 'phone.dart';
 import 'search_options.dart';
+import 'settings_screen.dart';
+import 'themes.dart';
+import 'wallpaper.dart';
 
-class MenuSettingsPage extends StatelessWidget {
-  const MenuSettingsPage({super.key});
+typedef Item = (IconData, String, VoidCallback?);
+
+void openSettings(BuildContext context, Store store) => Navigator.push(
+    context,
+    MaterialPageRoute(
+        builder: (_) => Scaffold(
+            appBar: AppBar(leading: const BackButton(), title: const Text('إعدادات التطبيق')),
+            body: SafeArea(
+                child: ListView(children: [SettingsSections(store: store)])))));
+
+Widget settingsTile(VoidCallback onTap, double size, {bool label = true}) => InkWell(
+      onTap: onTap,
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(size * .3),
+              gradient: const LinearGradient(colors: [Color(0xFF7B3FF2), Color(0xFF1D5BFF)])),
+          child: Icon(Icons.settings, size: size * .6, color: Colors.white),
+        ),
+        if (label)
+          const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('الإعدادات', style: TextStyle(fontSize: 11))),
+      ]),
+    );
+
+const tints = [
+  Colors.blue, Colors.deepOrange, Colors.amber, Colors.purpleAccent, Colors.lightBlue,
+  Colors.orange, Colors.teal, Colors.redAccent, Colors.lightGreen, Colors.cyan,
+];
+
+class SettingsSections extends StatelessWidget {
+  const SettingsSections({super.key, required this.store});
+  final Store store;
 
   @override
   Widget build(BuildContext context) {
     void push(Widget page) =>
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    void tab(int i) => push(LauncherSettings(store: store, initialTab: i));
+    void page(String title, List<Item> items) => push(Builder(
+        builder: (c) => Scaffold(
+            appBar: AppBar(leading: const BackButton(), title: Text(title)),
+            body: SafeArea(
+                child: items.isEmpty
+                    ? const Center(child: Text('هذا القسم لم يُبنَ بعد'))
+                    : ListView(children: [
+                        for (final (icon, label, go) in items)
+                          ListTile(leading: Icon(icon), title: Text(label), onTap: go),
+                      ])))));
 
-    final items = <(IconData, String, VoidCallback)>[
+    Future<void> reset() async {
+      await launcher.restore('{"dock":[],"hidden":[],"folders":{}}');
+    }
+
+    final sections = <Item>[
+      (Icons.phone_android, 'الشاشة الرئيسية', () => push(const HomeSettingsPage())),
       (Icons.apps, 'قائمة التطبيقات', () => push(const AppsSettingsPage())),
-      (Icons.home, 'الشاشة الرئيسية', () => push(const HomeSettingsPage())),
-      (Icons.dock, 'المرسى', () => push(const DockSettingsPage())),
-      (Icons.search, 'بحث', () => push(const SearchSettingsPage())),
-      (Icons.grid_view, 'رموز', () => push(const IconSettingsPage())),
-      (Icons.gesture, 'إيماءات', () => push(const GestureSettingsPage())),
-      (Icons.palette, 'تصميم', () => push(const DesignSettingsPage())),
+      (Icons.search, 'البحث', () => push(const SearchSettingsPage())),
+      (Icons.dock, 'الشريط السفلي', () => push(const DockSettingsPage())),
+      (Icons.folder, 'المجلدات', () => push(const FolderSettingsPage())),
+      (Icons.palette, 'الشكل والمظهر', () => push(const AppearanceSettingsPage())),
+      (Icons.format_paint, 'السمات', () => push(Themes(store: store))),
+      (Icons.wallpaper, 'الخلفية', () => push(const WallpaperSettingsPage())),
+      (Icons.auto_awesome, 'الإبداع', () => showLookStudio(context)),
+      (Icons.dashboard, 'الخلاصة', () => push(Scaffold(
+          appBar: AppBar(title: const Text('الخلاصة')), body: const InfoPage()))),
+      (Icons.gesture, 'الإيماءات', () => push(const GestureSettingsPage())),
+      (Icons.cloud_upload, 'النسخ والاسترجاع', () => page('النسخ والاسترجاع', [
+            (Icons.restart_alt, 'إعادة تعيين الإعدادات', reset),
+          ])),
+      (Icons.home, 'المشغل الافتراضي', () => native.invokeMethod('homeSettings')),
+      (Icons.info, 'عن البرنامج',
+          () => showAboutDialog(context: context, applicationName: 'QORVEX')),
     ];
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('الإعدادات')),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: items.length,
-        itemBuilder: (context, i) {
-          final (icon, title, onTap) = items[i];
-          return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1B1B26).withAlpha(220),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white.withAlpha(18)),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: ListTile(
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                leading: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF8B2CF5),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(icon, color: Colors.white, size: 24),
-                ),
-                title: Text(title,
-                    style: const TextStyle(
-                        fontSize: 17, fontWeight: FontWeight.w700)),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: onTap,
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    return Column(children: [
+      Banners(open: [
+        () => push(Themes(store: store)),
+        () => push(const WallpaperSettingsPage()),
+        () => push(const AppearanceSettingsPage()),
+        () => native.invokeMethod('homeSettings'),
+      ]),
+      for (final (i, (icon, title, go)) in sections.indexed)
+        ListTile(
+          leading: CircleAvatar(
+              radius: 22,
+              backgroundColor: tints[i % tints.length].withAlpha(50),
+              child: Icon(icon, color: tints[i % tints.length])),
+          title: Text(title),
+          subtitle: go == null ? const Text('قريباً') : null,
+          trailing: const Icon(Icons.chevron_right),
+          onTap: go ?? () => page(title, const []),
+        ),
+    ]);
   }
+}
+
+class Banners extends StatefulWidget {
+  const Banners({super.key, required this.open});
+  final List<VoidCallback> open;
+  @override
+  State<Banners> createState() => _BannersState();
+}
+
+class _BannersState extends State<Banners> {
+  static const cards = [
+    ('امنح هاتفك مظهراً جديداً', 'تصفّح السمات', 0),
+    ('خلفية تشبهك', 'اختر خلفية', 3),
+    ('أيقونات بشكلك', 'غيّر الأشكال', 4),
+    ('اجعله مشغلك', 'تعيين افتراضي', 1),
+  ];
+  final pages = PageController(viewportFraction: .92);
+  Timer? timer;
+  int current = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!pages.hasClients) return;
+      pages.animateToPage((current + 1) % cards.length,
+          duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
+    });
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 126,
+        child: PageView(
+          controller: pages,
+          onPageChanged: (i) => current = i,
+          children: [
+            for (final (i, (title, action, look)) in cards.indexed)
+              Container(
+                margin: const EdgeInsets.all(4),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                    gradient: gradientOf(gradients[look]),
+                    borderRadius: BorderRadius.circular(24)),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                          FilledButton.tonal(onPressed: widget.open[i], child: Text(action)),
+                        ]),
+                  ),
+                  PhoneFrame(
+                    colors: gradients[(look + 2) % gradients.length],
+                    child: GridView.count(
+                        crossAxisCount: 3,
+                        padding: const EdgeInsets.all(20),
+                        mainAxisSpacing: 20,
+                        crossAxisSpacing: 20,
+                        children: [
+                          for (var n = 0; n < 9; n++)
+                            DecoratedBox(
+                                decoration: BoxDecoration(
+                                    color: Colors.primaries[n + i * 2],
+                                    shape: i == 2 ? BoxShape.circle : BoxShape.rectangle)),
+                        ]),
+                  ),
+                ]),
+              ),
+          ],
+        ),
+      );
 }
