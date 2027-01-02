@@ -5,8 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 final launcher = LauncherConfig();
 
 class LauncherConfig extends ChangeNotifier {
-  int columns = 4, dockMax = 5, folderColumns = 3, shape = 0;
-  double size = 52, labelSize = 12;
+  int columns = 4, rows = 5, view = 0, dockMax = 5, folderColumns = 3, shape = 0;
+  double size = 52, labelSize = 12, gapX = 0, gapY = 0;
+  bool labelBold = false;
   double radius = 0.2, border = 0, glow = 0, inset = 0;
   int backdrop = 0, borderColor = 3;
   bool labels = true, dockOn = true;
@@ -51,8 +52,10 @@ class LauncherConfig extends ChangeNotifier {
   }
 
   String export() => jsonEncode({
-        'columns': columns, 'size': size, 'labels': labels,
-        'labelSize': labelSize, 'dockMax': dockMax, 'dockOn': dockOn,
+        'columns': columns, 'rows': rows, 'view': view, 'size': size,
+        'labels': labels, 'labelSize': labelSize, 'labelBold': labelBold,
+        'gapX': gapX, 'gapY': gapY,
+        'dockMax': dockMax, 'dockOn': dockOn,
         'folderColumns': folderColumns, 'shape': shape,
         'radius': radius, 'border': border, 'glow': glow, 'inset': inset,
         'backdrop': backdrop, 'borderColor': borderColor,
@@ -70,15 +73,20 @@ class LauncherConfig extends ChangeNotifier {
 
   void _apply(String raw) {
     final j = jsonDecode(raw) as Map<String, dynamic>;
-    final d = List<String>.from(j['dock']);
-    final h = List<String>.from(j['hidden']);
+    final d = List<String>.from(j['dock'] ?? []);
+    final h = List<String>.from(j['hidden'] ?? []);
     final f = <String, List<String>>{
-      for (final e in (j['folders'] as Map).entries)
+      for (final e in ((j['folders'] ?? {}) as Map).entries)
         e.key as String: List<String>.from(e.value)
     };
     columns = ((j['columns'] ?? 4) as int).clamp(1, 10);
-    size = ((j['size'] ?? 52) as num).toDouble().clamp(36, 56);
-    labelSize = ((j['labelSize'] ?? 12) as num).toDouble().clamp(9, 15);
+    rows = ((j['rows'] ?? 5) as int).clamp(1, 12);
+    view = ((j['view'] ?? 0) as int).clamp(0, 1);
+    size = ((j['size'] ?? 52) as num).toDouble().clamp(36, 64);
+    labelSize = ((j['labelSize'] ?? 12) as num).toDouble().clamp(9, 18);
+    labelBold = j['labelBold'] ?? false;
+    gapX = ((j['gapX'] ?? 0) as num).toDouble().clamp(0, 24);
+    gapY = ((j['gapY'] ?? 0) as num).toDouble().clamp(0, 32);
     labels = j['labels'] ?? true;
     dockOn = j['dockOn'] ?? true;
     smartDock = j['smartDock'] ?? false;
